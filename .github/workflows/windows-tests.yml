@@ -1,0 +1,49 @@
+name: Windows tests
+on:
+  push:
+    branches: [winprocare-2.1]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools
+        run: |
+          Install-PackageProvider -Name NuGet -MinimumVersion 2.8.5.201 -Force | Out-Null
+          Install-Module Pester -MinimumVersion 5.5 -Force -SkipPublisherCheck -Scope CurrentUser
+          Install-Module PSScriptAnalyzer, ps2exe -Force -Scope CurrentUser
+      - name: Unit tests
+        run: |
+          Import-Module Pester -MinimumVersion 5.5
+          $r = Invoke-Pester .\tests -Output Detailed -PassThru
+          if ($r.FailedCount -gt 0 -or $r.FailedContainersCount -gt 0) { exit 1 }
+      - name: Static analysis
+        if: always()
+        run: |
+          $found = @(Invoke-ScriptAnalyzer -Path . -Recurse -Severity Error, Warning)
+          $found | Format-Table Severity, RuleName, ScriptName, Line -AutoSize | Out-String -Width 200
+          if (@($found | Where-Object { "$($_.Severity)" -ne 'Warning' }).Count -gt 0) { exit 1 }
+      - name: Tasks in preview and real mode
+        if: always()
+        run: .\tests\ci\Test-Tasks.ps1
+      - name: Graphical interface
+        if: always()
+        run: .\tests\ci\Test-Gui.ps1 -Target script
+      - name: Build and start the executable
+        if: always()
+        run: |
+          .\Build-Exe.ps1
+          .\tests\ci\Test-Gui.ps1 -Target exe
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: results
+          path: ci-output

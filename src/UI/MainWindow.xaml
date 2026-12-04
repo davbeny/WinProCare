@@ -1,0 +1,143 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="WinProCare" Width="1180" Height="800" MinWidth="960" MinHeight="640"
+        WindowStartupLocation="CenterScreen" Background="#0F1117" Foreground="#F3F4F6"
+        FontFamily="Segoe UI" FontSize="13">
+    <Window.Resources>
+        <Style TargetType="Button">
+            <Setter Property="Background" Value="#262B38"/>
+            <Setter Property="Foreground" Value="#F3F4F6"/>
+            <Setter Property="Padding" Value="16,9"/>
+            <Setter Property="Margin" Value="8,0,0,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Body" Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}" BorderThickness="1" BorderBrush="Transparent">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Body" Property="BorderBrush" Value="#60A5FA"/></Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Body" Property="BorderBrush" Value="#FFFFFF"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Body" Property="Opacity" Value="0.4"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="Card" TargetType="CheckBox">
+            <Setter Property="Foreground" Value="#F3F4F6"/>
+            <Setter Property="Margin" Value="0,0,0,8"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <Border x:Name="Body" Background="#181C26" BorderBrush="#262B38" BorderThickness="1" CornerRadius="10" Padding="12">
+                            <DockPanel>
+                                <Border x:Name="Mark" DockPanel.Dock="Left" Width="20" Height="20" CornerRadius="6" BorderThickness="2" BorderBrush="#6B7280" Margin="0,0,12,0" VerticalAlignment="Top">
+                                    <TextBlock x:Name="Tick" Text="&#x2713;" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Hidden"/>
+                                </Border>
+                                <ContentPresenter/>
+                            </DockPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Body" Property="Background" Value="#1F2430"/></Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Body" Property="BorderBrush" Value="#3B82F6"/>
+                                <Setter TargetName="Mark" Property="Background" Value="#3B82F6"/>
+                                <Setter TargetName="Mark" Property="BorderBrush" Value="#3B82F6"/>
+                                <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Body" Property="BorderBrush" Value="#FFFFFF"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Body" Property="Opacity" Value="0.5"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="Tile" TargetType="Border">
+            <Setter Property="Background" Value="#181C26"/>
+            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="Padding" Value="16,12"/>
+        </Style>
+    </Window.Resources>
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <DockPanel Grid.Row="0" Margin="0,0,0,14">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button x:Name="AppsButton"/>
+                <Button x:Name="StartupButton"/>
+                <Button x:Name="HistoryButton"/>
+                <Button x:Name="ElevateButton" Background="#92400E"/>
+            </StackPanel>
+            <StackPanel>
+                <TextBlock Text="WinProCare" FontSize="26" FontWeight="Bold"/>
+                <TextBlock x:Name="SubtitleText" Foreground="#9CA3AF" TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+        </DockPanel>
+        <UniformGrid Grid.Row="1" Rows="1" Margin="0,0,0,14">
+            <Border Style="{StaticResource Tile}" Margin="0,0,8,0">
+                <StackPanel>
+                    <TextBlock x:Name="DiskTitle" Foreground="#9CA3AF"/>
+                    <TextBlock x:Name="DiskValue" FontSize="18" FontWeight="SemiBold" Text="-"/>
+                    <ProgressBar x:Name="DiskBar" Height="4" Margin="0,6,0,0" Maximum="100" Foreground="#3B82F6" Background="#262B38" BorderThickness="0"/>
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Tile}" Margin="4,0">
+                <StackPanel>
+                    <TextBlock x:Name="MemoryTitle" Foreground="#9CA3AF"/>
+                    <TextBlock x:Name="MemoryValue" FontSize="18" FontWeight="SemiBold" Text="-"/>
+                    <ProgressBar x:Name="MemoryBar" Height="4" Margin="0,6,0,0" Maximum="100" Foreground="#A855F7" Background="#262B38" BorderThickness="0"/>
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Tile}" Margin="8,0,0,0">
+                <StackPanel>
+                    <TextBlock x:Name="UptimeTitle" Foreground="#9CA3AF"/>
+                    <TextBlock x:Name="UptimeValue" FontSize="18" FontWeight="SemiBold" Text="-"/>
+                </StackPanel>
+            </Border>
+        </UniformGrid>
+        <DockPanel Grid.Row="2" Margin="0,0,0,12">
+            <TextBlock x:Name="CountText" DockPanel.Dock="Right" Foreground="#9CA3AF" VerticalAlignment="Center"/>
+            <StackPanel x:Name="ProfilePanel" Orientation="Horizontal">
+                <TextBlock x:Name="ProfileTitle" VerticalAlignment="Center" Foreground="#9CA3AF"/>
+            </StackPanel>
+        </DockPanel>
+        <Grid Grid.Row="3">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="460"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,0,12,0">
+                <StackPanel x:Name="TaskPanel" Margin="0,0,8,0"/>
+            </ScrollViewer>
+            <Border Grid.Column="1" Style="{StaticResource Tile}">
+                <Grid>
+                    <Image x:Name="HeroImage" Stretch="Uniform"/>
+                    <TextBox x:Name="LogBox" IsReadOnly="True" TextWrapping="Wrap"
+                             VerticalScrollBarVisibility="Auto" Background="Transparent" Foreground="#D1D5DB"
+                             BorderThickness="0" FontFamily="Consolas"/>
+                </Grid>
+            </Border>
+        </Grid>
+        <StackPanel Grid.Row="4" Margin="0,14,0,10">
+            <TextBlock x:Name="StatusText" Margin="0,0,0,6" TextWrapping="Wrap"/>
+            <ProgressBar x:Name="Progress" Height="8" Minimum="0" Maximum="100" Foreground="#3B82F6" Background="#262B38" BorderThickness="0"/>
+        </StackPanel>
+        <DockPanel Grid.Row="5">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button x:Name="ReportButton" IsEnabled="False"/>
+                <Button x:Name="CancelButton" IsEnabled="False"/>
+                <Button x:Name="RunButton" Background="#2563EB" FontWeight="Bold" Padding="34,10"/>
+            </StackPanel>
+            <CheckBox x:Name="PreviewCheck" IsChecked="True" VerticalAlignment="Center" Foreground="#F3F4F6"/>
+        </DockPanel>
+    </Grid>
+</Window>
