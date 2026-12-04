@@ -2,7 +2,7 @@
 
 Maintenance Windows prudente et transparente, en PowerShell (français / anglais).
 
-> **État : version non testée.** Le code n'a pas encore été exécuté. Lancez les tests, puis la simulation, idéalement dans une machine virtuelle, avant tout usage réel.
+> **État : testé en partie.** Les tests automatiques passent sur Windows Server 2025 (GitHub Actions). Pas encore validé sur Windows 10 ou 11 : commencez par une simulation.
 
 ## Démarrage
 
