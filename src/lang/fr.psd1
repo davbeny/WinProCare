@@ -125,7 +125,7 @@
     'network.flush' = 'Vidage du cache DNS, code {0}'
     'network.summary' = '{0} carte(s) active(s), {1} problème(s).'
     'apps.missing' = 'WinGet n''est pas disponible.'
-    'apps.check' = 'WinGet a renvoyé le code {0}. Consultez le détail.'
+    'apps.check' = 'WinGet a renvoyé le code {0}. Si des accords de source sont demandés, lancez « winget list » une fois dans un terminal et répondez-y.'
     'apps.preview' = 'Liste des mises à jour fournie par WinGet.'
     'apps.done' = 'WinGet a terminé sans erreur.'
     'wer.preview' = '{0} fichiers ({1}) seraient supprimés.'
@@ -148,4 +148,5 @@
     'ui.startup' = 'Démarrage'
     'ui.reports' = 'Historique'
     'ui.selected' = '{0} tâche(s) sélectionnée(s)'
+    'disk.scanned' = '{0} fichiers analysés, {1} dossier(s) inaccessible(s).'
 }

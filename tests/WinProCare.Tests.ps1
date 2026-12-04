@@ -85,6 +85,30 @@ Describe 'Calculations' {
     }
 }
 
+Describe 'Strings' {
+    It 'formats a single zero value' {
+        Set-WpcLanguage -Language en
+        Get-WpcString 'network.flush' @(0) | Should -Match 'exit code 0$'
+    }
+}
+
+Describe 'Disk analysis' {
+    It 'adds up sizes and ignores junctions' {
+        $root = Join-Path $TestDrive 'scan'
+        New-Item (Join-Path $root 'a\b') -ItemType Directory -Force | Out-Null
+        [IO.File]::WriteAllBytes((Join-Path $root 'a\b\two.bin'), (New-Object byte[] 2048))
+        [IO.File]::WriteAllBytes((Join-Path $root 'a\one.bin'), (New-Object byte[] 1024))
+        New-Item (Join-Path $root 'link') -ItemType Junction -Target (Join-Path $root 'a') | Out-Null
+        InModuleScope WinProCare -Parameters @{ root = $root } {
+            $result = Invoke-WpcDiskUsage -Root $root
+            $result.Status | Should -Be 'Success'
+            ($result.Details -join "`n") | Should -Match '3\.0 KB|3,0 KB'
+            ($result.Details -join "`n") | Should -Not -Match 'link'
+            [WinProCare.DiskScanner]::Scan($root, 5, @{ Requested = $true }).Cancelled | Should -BeTrue
+        }
+    }
+}
+
 Describe 'Report' {
     It 'encodes HTML' {
         $result = New-WpcResult Success '<script>x</script>'

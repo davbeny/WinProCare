@@ -20,25 +20,22 @@
 }
 
 # Read-only, single pass over the system drive. Nothing is ever deleted from here.
+# The walk is compiled C#: the same loop in PowerShell took 11 minutes on a test machine.
 function Invoke-WpcDiskUsage {
     param([switch]$Preview, [string]$Root = "$env:SystemDrive\", [int]$Top = 15)
-    $tree = Get-WpcTree -Root $Root
-    if (Test-WpcCancel) { return New-WpcResult Skipped (Get-WpcString 'run.cancelled') }
-    $sizes = @{}
-    foreach ($file in $tree.Files) { $sizes[$file.DirectoryName] += $file.Length }
-    # Children have longer paths than parents, so one descending pass accumulates totals.
-    foreach ($directory in ($tree.Directories | Sort-Object { $_.FullName.Length } -Descending)) {
-        $sizes[$directory.Parent.FullName] += $sizes[$directory.FullName]
+    if (-not ('WinProCare.DiskScanner' -as [type])) {
+        Add-Type -Path (Join-Path (Split-Path $PSScriptRoot -Parent) 'DiskScanner.cs')
     }
-    $folders = $tree.Directories | ForEach-Object { [pscustomobject]@{ Path = $_.FullName; Bytes = [long]$sizes[$_.FullName] } } |
-        Sort-Object Bytes -Descending | Select-Object -First $Top
-    $files = $tree.Files | Sort-Object Length -Descending | Select-Object -First $Top
+    $scan = [WinProCare.DiskScanner]::Scan($Root, $Top, $script:Cancel)
+    if ($scan.Cancelled) { return New-WpcResult Skipped (Get-WpcString 'run.cancelled') }
     $details = @(Get-WpcString 'disk.folders')
-    $details += @($folders | ForEach-Object { '{0,10}  {1}' -f (Format-WpcSize $_.Bytes), $_.Path })
+    $details += @($scan.Folders | ForEach-Object { '{0,10}  {1}' -f (Format-WpcSize $_.Bytes), $_.Path })
     $details += ''
     $details += Get-WpcString 'disk.files'
-    $details += @($files | ForEach-Object { '{0,10}  {1}' -f (Format-WpcSize $_.Length), $_.FullName })
-    $drive = New-Object IO.DriveInfo($Root)
+    $details += @($scan.Files | ForEach-Object { '{0,10}  {1}' -f (Format-WpcSize $_.Bytes), $_.Path })
+    $details += ''
+    $details += Get-WpcString 'disk.scanned' @($scan.FileCount, $scan.Inaccessible)
+    $drive = New-Object IO.DriveInfo([IO.Path]::GetPathRoot($Root))
     $summary = Get-WpcString 'disk.summary' @((Format-WpcSize $drive.AvailableFreeSpace), (Format-WpcSize $drive.TotalSize))
     return New-WpcResult Success $summary $details
 }

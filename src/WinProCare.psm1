@@ -14,7 +14,8 @@ function Get-WpcString {
     param([Parameter(Mandatory)][string]$Key, [object[]]$Values)
     $text = $script:Strings[$Key]
     if ($null -eq $text) { return $Key }
-    if ($Values) { return ($text -f $Values) }
+    # Not "if ($Values)": an array holding a single 0 is false in PowerShell.
+    if ($null -ne $Values) { return ($text -f $Values) }
     return $text
 }
 

@@ -125,7 +125,7 @@
     'network.flush' = 'DNS cache flush, exit code {0}'
     'network.summary' = '{0} active adapter(s), {1} problem(s).'
     'apps.missing' = 'WinGet is not available.'
-    'apps.check' = 'WinGet returned code {0}. See details.'
+    'apps.check' = 'WinGet returned code {0}. If source agreements are requested, run "winget list" once in a terminal and answer them.'
     'apps.preview' = 'Update list reported by WinGet.'
     'apps.done' = 'WinGet finished without error.'
     'wer.preview' = '{0} files ({1}) would be deleted.'
@@ -148,4 +148,5 @@
     'ui.startup' = 'Startup'
     'ui.reports' = 'History'
     'ui.selected' = '{0} task(s) selected'
+    'disk.scanned' = '{0} files scanned, {1} inaccessible folder(s).'
 }

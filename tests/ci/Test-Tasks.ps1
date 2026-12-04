@@ -22,9 +22,22 @@ foreach ($language in 'fr', 'en') {
     $bad += @($run.Results | Where-Object { $_.Status -eq 'Failed' }).Count
 }
 
-# RestorePoint (unsupported on Server), updates, repair and application upgrades are not applied here.
+# The restore point may be unsupported on Server: either it works, or later changes must be blocked.
+Write-Host '##### Restore point safety net'
+Set-Content (Join-Path $env:TEMP 'wpc-canary.tmp') 'x'
+$run = Invoke-WpcRun -TaskId 'RestorePoint', 'CleanTemp' -ReportDirectory $out
+Show-Run $run
+if (@('Failed', 'Skipped') -contains $run.Results[0].Status -and $run.Results[1].Status -ne 'Skipped') { Write-Host 'Safety net broken'; $bad++ }
+
+# Put something in the recycle bin so that emptying it is really exercised.
+Add-Type -AssemblyName Microsoft.VisualBasic
+$trash = Join-Path $env:USERPROFILE 'wpc-trash.txt'
+Set-Content $trash 'x'
+[Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($trash, 'OnlyErrorDialogs', 'SendToRecycleBin')
+
+# Application upgrades are not applied: they require accepting licences.
 Write-Host '##### Real run'
-$run = Invoke-WpcRun -TaskId 'Services', 'NetworkCheck', 'CleanTemp', 'BrowserCache', 'ErrorReports', 'RecycleBin', 'OptimizeDrives', 'DefenderScan' -ReportDirectory $out
+$run = Invoke-WpcRun -TaskId 'SecurityUpdates', 'SystemRepair', 'Services', 'NetworkCheck', 'CleanTemp', 'BrowserCache', 'ErrorReports', 'RecycleBin', 'OptimizeDrives', 'DefenderScan' -ReportDirectory $out
 Show-Run $run
 $bad += @($run.Results | Where-Object { $_.Status -eq 'Failed' }).Count
 

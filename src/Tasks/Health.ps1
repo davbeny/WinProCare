@@ -25,7 +25,8 @@ function Invoke-WpcHealthCheck {
             if ($broken.Count -eq 0) { @{ Alert = $false; Text = Get-WpcString 'health.devicesOk' } }
             foreach ($device in $broken) {
                 # Code 22 means the device was disabled on purpose.
-                @{ Alert = ($device.ConfigManagerErrorCode -ne 22); Text = '{0} (code {1})' -f $device.Name, $device.ConfigManagerErrorCode }
+                $label = if ($device.Name) { $device.Name } else { $device.DeviceID }
+                @{ Alert = ($device.ConfigManagerErrorCode -ne 22); Text = '{0} (code {1})' -f $label, $device.ConfigManagerErrorCode }
             }
         }
         events  = {

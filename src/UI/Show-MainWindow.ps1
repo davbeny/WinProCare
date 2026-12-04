@@ -236,9 +236,9 @@
             catch { $ui.StatusText.Text = Get-WpcString 'ui.elevateRefused' }
         })
     $window.Add_Closing({
-            param($source, $eventArgs)
+            param($window, $closing)
             if ($null -ne $state.Worker) {
-                $eventArgs.Cancel = $true
+                $closing.Cancel = $true
                 $ui.StatusText.Text = Get-WpcString 'ui.busy'
             }
         })
