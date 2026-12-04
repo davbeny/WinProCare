@@ -1,0 +1,36 @@
+name: macOS tests
+on:
+  push:
+    branches: [maccare]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Versions
+        run: sw_vers && swift --version
+      - name: Unit and integration tests
+        timeout-minutes: 15
+        run: swift test
+      - name: Build the application
+        if: always()
+        run: ./build-app.sh
+      - name: Start the application
+        if: always()
+        timeout-minutes: 5
+        run: |
+          mkdir -p ci-output
+          open MacCare.app
+          sleep 15
+          screencapture -x ci-output/maccare.png || echo "Screenshot unavailable"
+          pgrep -x MacCare
+          swift ci/window.swift
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: maccare
+          path: ci-output
