@@ -9,7 +9,7 @@ permissions:
 jobs:
   test:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     defaults:
       run:
         shell: powershell
@@ -31,17 +31,36 @@ jobs:
           $found = @(Invoke-ScriptAnalyzer -Path . -Recurse -Severity Error, Warning)
           $found | Format-Table Severity, RuleName, ScriptName, Line -AutoSize | Out-String -Width 200
           if (@($found | Where-Object { "$($_.Severity)" -ne 'Warning' }).Count -gt 0) { exit 1 }
-      - name: Tasks in preview and real mode
-        if: always()
-        run: .\tests\ci\Test-Tasks.ps1
       - name: Graphical interface
         if: always()
+        timeout-minutes: 10
         run: .\tests\ci\Test-Gui.ps1 -Target script
       - name: Build and start the executable
         if: always()
+        timeout-minutes: 10
         run: |
           .\Build-Exe.ps1
           .\tests\ci\Test-Gui.ps1 -Target exe
+      - name: Preview of every task
+        if: always()
+        timeout-minutes: 8
+        run: .\tests\ci\Test-Tasks.ps1 -Part Preview
+      - name: Restore point safety net
+        if: always()
+        timeout-minutes: 5
+        run: .\tests\ci\Test-Tasks.ps1 -Part SafetyNet
+      - name: Real cleanup and checks
+        if: always()
+        timeout-minutes: 10
+        run: .\tests\ci\Test-Tasks.ps1 -Part Real
+      - name: Real security updates
+        if: always()
+        timeout-minutes: 12
+        run: .\tests\ci\Test-Tasks.ps1 -Part Updates
+      - name: Real system repair
+        if: always()
+        timeout-minutes: 25
+        run: .\tests\ci\Test-Tasks.ps1 -Part Repair
       - uses: actions/upload-artifact@v4
         if: always()
         with:
