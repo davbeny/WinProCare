@@ -46,8 +46,13 @@ jobs:
 
   apple-silicon:
     needs: test
-    runs-on: macos-latest
-    timeout-minutes: 10
+    # Arm runners are sometimes short of capacity: try several images, independently.
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [macos-15, macos-26, macos-latest]
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -55,9 +60,12 @@ jobs:
           name: MacCare-app
       - name: Start the packaged application on Apple Silicon
         run: |
-          uname -m
+          sw_vers
+          test "$(uname -m)" = arm64
           ditto -x -k MacCare-universal.zip .
           open MacCare.app
           sleep 15
           pgrep -x MacCare
           swift ci/window.swift
+      - name: Tests and native tasks on Apple Silicon
+        run: swift test
