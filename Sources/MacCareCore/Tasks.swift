@@ -71,6 +71,8 @@ enum Checks {
         let disk = runCommand("/usr/sbin/diskutil", ["info", "/"], cancel: cancel, timeout: 60)
         if let line = disk.lines.first(where: { $0.contains("SMART Status") }) {
             if line.contains("Failing") { alerts += 1 }
+            // "Not Supported" means nothing was checked: never count it as healthy.
+            else if !line.contains("Verified") { unavailable += 1 }
             details.append(line.trimmingCharacters(in: .whitespaces))
         } else {
             unavailable += 1

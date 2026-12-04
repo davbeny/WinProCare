@@ -2,7 +2,7 @@
 
 Maintenance prudente pour macOS 13 ou plus récent (SwiftUI).
 
-> **État : jamais compilé ni exécuté.**
+> **État : testé en partie.** Compilation, tests et ouverture de la fenêtre vérifiés sur un Mac Intel de GitHub (macOS 15). Pas encore validé sur Apple Silicon ni à la main.
 
 ## Construire
 
