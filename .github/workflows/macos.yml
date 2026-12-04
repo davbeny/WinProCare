@@ -16,11 +16,14 @@ jobs:
       - name: Unit and integration tests
         timeout-minutes: 15
         run: swift test
-      - name: Build the application
-        if: always()
-        run: ./build-app.sh
+      - name: Build the universal application
+        if: success()
+        run: |
+          UNIVERSAL=1 ./build-app.sh
+          lipo -info MacCare.app/Contents/MacOS/MacCare
+          lipo MacCare.app/Contents/MacOS/MacCare -verify_arch arm64 x86_64
+          codesign --verify --strict MacCare.app
       - name: Start the application
-        if: always()
         timeout-minutes: 5
         run: |
           mkdir -p ci-output
@@ -29,8 +32,32 @@ jobs:
           screencapture -x ci-output/maccare.png || echo "Screenshot unavailable"
           pgrep -x MacCare
           swift ci/window.swift
+      - name: Package
+        run: ditto -c -k --keepParent MacCare.app MacCare-universal.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MacCare-app
+          path: MacCare-universal.zip
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: maccare
+          name: screenshots
           path: ci-output
+
+  apple-silicon:
+    needs: test
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: MacCare-app
+      - name: Start the packaged application on Apple Silicon
+        run: |
+          uname -m
+          ditto -x -k MacCare-universal.zip .
+          open MacCare.app
+          sleep 15
+          pgrep -x MacCare
+          swift ci/window.swift
