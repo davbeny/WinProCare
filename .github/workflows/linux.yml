@@ -1,0 +1,22 @@
+name: Linux tests
+on:
+  push:
+    branches: [linuxcare]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["ubuntu:22.04", "ubuntu:24.04", "debian:12", "debian:13"]
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    timeout-minutes: 20
+    steps:
+      - run: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y python3 python3-gi gir1.2-gtk-3.0 procps libglib2.0-bin xvfb xauth
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s tests -v
+      - run: PYTHONPATH=. xvfb-run -a python3 tests/gui_smoke.py window.png
+      - run: sh packaging/build-deb.sh && apt-get install -y ./dist/*.deb && linuxcare --cli --task health,security
