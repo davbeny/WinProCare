@@ -4,7 +4,7 @@ $ui.ProgramsButton.Content = Get-WpcString 'ui.apps.programs'
 $ui.StartupButton.Content = Get-WpcString 'ui.apps.startup'
 $ui.AppsButton.Content = Get-WpcString 'ui.apps.settings'
 [Windows.Automation.AutomationProperties]::SetName($ui.SearchBox, (Get-WpcString 'ui.apps.search'))
-$ui.SearchBox.ToolTip = Get-WpcString 'ui.apps.search'
+$ui.SearchHint.Text = Get-WpcString 'ui.apps.search'
 
 $newRow = {
     param([string]$Title, [string]$Detail, $Action)
@@ -84,7 +84,10 @@ $loadApps = {
 $ui.ProgramsButton.Add_Click({ & $loadApps 'Programs' })
 $ui.StartupButton.Add_Click({ & $loadApps 'Startup' })
 $ui.AppsButton.Add_Click({ Start-Process $(if ($apps.Mode -eq 'Startup') { 'ms-settings:startupapps' } else { 'ms-settings:appsfeatures' }) })
-$ui.SearchBox.Add_TextChanged({ & $showApps })
+$ui.SearchBox.Add_TextChanged({
+        $ui.SearchHint.Visibility = if ($ui.SearchBox.Text) { 'Collapsed' } else { 'Visible' }
+        & $showApps
+    })
 $ui.Tabs.Add_SelectionChanged({
         param($source, $change)
         # Rows inside the list also raise this event: only react to the tabs themselves.

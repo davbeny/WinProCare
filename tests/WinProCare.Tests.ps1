@@ -92,6 +92,15 @@ Describe 'Strings' {
     }
 }
 
+Describe 'French texts' {
+    It 'keep their apostrophes' {
+        $fr = Import-PowerShellDataFile (Join-Path $script:root 'src\lang\fr.psd1')
+        $fr['ui.disk.open'] | Should -Match "l'Explorateur"
+        $lost = @($fr.Values | Where-Object { $_ -cmatch '\b(lExplorateur|lexploration|lespace|lanalyse|dabord|derreurs|nest|quun|dau|Lespace)\b' })
+        $lost.Count | Should -Be 0
+    }
+}
+
 Describe 'Disk analysis' {
     It 'adds up sizes and ignores junctions' {
         $root = Join-Path $TestDrive 'scan'

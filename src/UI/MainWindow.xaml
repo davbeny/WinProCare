@@ -1,6 +1,6 @@
 ﻿<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="WinProCare" Width="1180" Height="800" MinWidth="960" MinHeight="640"
+        Title="WinProCare" Width="1180" Height="800" MinWidth="900" MinHeight="560"
         WindowStartupLocation="CenterScreen" Background="#0F1117" Foreground="#F3F4F6"
         FontFamily="Segoe UI" FontSize="13">
     <Window.Resources>
@@ -155,7 +155,10 @@
                         <Button x:Name="ProgramsButton" DockPanel.Dock="Left" Margin="0,0,8,0"/>
                         <Button x:Name="StartupButton" DockPanel.Dock="Left" Margin="0,0,12,0"/>
                         <Button x:Name="AppsButton" DockPanel.Dock="Right"/>
-                        <TextBox x:Name="SearchBox" VerticalContentAlignment="Center" Padding="8,4" Background="#181C26" Foreground="#F3F4F6" BorderBrush="#374151" CaretBrush="#F3F4F6"/>
+                        <Grid>
+                            <TextBox x:Name="SearchBox" VerticalContentAlignment="Center" Padding="8,4" Background="#181C26" Foreground="#F3F4F6" BorderBrush="#374151" CaretBrush="#F3F4F6"/>
+                            <TextBlock x:Name="SearchHint" IsHitTestVisible="False" VerticalAlignment="Center" Margin="12,0" Foreground="#6B7280"/>
+                        </Grid>
                     </DockPanel>
                     <TextBlock x:Name="AppsInfo" DockPanel.Dock="Top" Foreground="#9CA3AF" TextWrapping="Wrap" Margin="0,0,0,8"/>
                     <ListBox x:Name="AppsList" Background="Transparent" BorderThickness="0" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>

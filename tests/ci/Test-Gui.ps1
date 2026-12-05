@@ -51,6 +51,10 @@ try {
     Start-Sleep -Seconds 3
     Save-Screen "gui-$Target-start"
     if ($window.Current.IsOffscreen) { throw 'The window is off screen.' }
+    $bounds = $window.Current.BoundingRectangle
+    $screen = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+    Write-Host "Window $($bounds.Width) x $($bounds.Height) at $($bounds.X),$($bounds.Y); work area $($screen.Width) x $($screen.Height)"
+    if ($bounds.X -lt -10 -or $bounds.Y -lt -10 -or $bounds.Right -gt $screen.Width + 10 -or $bounds.Bottom -gt $screen.Height + 10) { throw 'The window does not fit on the screen.' }
 
     $id = [System.Windows.Automation.AutomationElement]::AutomationIdProperty
     function Get-Text($automationId) { (Find-Element $window $id $automationId 5).Current.Name }

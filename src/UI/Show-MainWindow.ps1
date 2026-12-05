@@ -5,9 +5,15 @@
     [xml]$xaml = Get-Content -LiteralPath (Join-Path $Root 'src\UI\MainWindow.xaml') -Raw -Encoding UTF8
     $window = [Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $xaml))
     $ui = @{}
-    foreach ($name in 'ElevateButton', 'SubtitleText', 'TaskPanel', 'LogBox', 'StatusText', 'Progress', 'PreviewCheck', 'AppsButton', 'ReportButton', 'CancelButton', 'RunButton', 'HeroImage', 'StartupButton', 'Tabs', 'NavHome', 'NavApps', 'ProgramsButton', 'SearchBox', 'AppsInfo', 'AppsList', 'DuplicateButton', 'DuplicateView', 'DuplicatePanel', 'NavDisk', 'NavHistory', 'NavTasks', 'AnalyzeButton', 'HomeStatus', 'RecoPanel', 'ScanButton', 'UpButton', 'OpenButton', 'PathText', 'DiskInfo', 'ItemList', 'MapCanvas', 'ReportsButton', 'SystemRestoreButton', 'HistoryNote', 'HistoryPanel', 'DiskTitle', 'DiskValue', 'DiskBar', 'MemoryTitle', 'MemoryValue', 'MemoryBar', 'UptimeTitle', 'UptimeValue', 'CountText', 'ProfilePanel', 'ProfileTitle') {
+    foreach ($name in 'ElevateButton', 'SubtitleText', 'TaskPanel', 'LogBox', 'StatusText', 'Progress', 'PreviewCheck', 'AppsButton', 'ReportButton', 'CancelButton', 'RunButton', 'HeroImage', 'StartupButton', 'Tabs', 'NavHome', 'NavApps', 'ProgramsButton', 'SearchBox', 'SearchHint', 'AppsInfo', 'AppsList', 'DuplicateButton', 'DuplicateView', 'DuplicatePanel', 'NavDisk', 'NavHistory', 'NavTasks', 'AnalyzeButton', 'HomeStatus', 'RecoPanel', 'ScanButton', 'UpButton', 'OpenButton', 'PathText', 'DiskInfo', 'ItemList', 'MapCanvas', 'ReportsButton', 'SystemRestoreButton', 'HistoryNote', 'HistoryPanel', 'DiskTitle', 'DiskValue', 'DiskBar', 'MemoryTitle', 'MemoryValue', 'MemoryBar', 'UptimeTitle', 'UptimeValue', 'CountText', 'ProfilePanel', 'ProfileTitle') {
         $ui[$name] = $window.FindName($name)
     }
+    # Fit small or scaled screens: never open larger than the work area.
+    $area = [Windows.SystemParameters]::WorkArea
+    $window.MinWidth = [math]::Min($window.MinWidth, $area.Width)
+    $window.MinHeight = [math]::Min($window.MinHeight, $area.Height)
+    $window.Width = [math]::Min($window.Width, $area.Width)
+    $window.Height = [math]::Min($window.Height, $area.Height)
     $icon = Join-Path $Root 'assets\wincare.ico'
     if (Test-Path -LiteralPath $icon) { $window.Icon = [Windows.Media.Imaging.BitmapFrame]::Create([Uri]$icon) }
 
