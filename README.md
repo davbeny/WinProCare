@@ -35,7 +35,8 @@ le mot de passe est demandé uniquement pour les actions qui en ont besoin.
 ## Limites
 
 - Les restes d'une application désinstallée ne sont pas recherchés.
-- Flatpak et Snap n'ont pas été testés sur une machine réelle.
+- Testé automatiquement (Ubuntu 22.04, 24.04, 26.04, Debian 12 et 13, et une machine Ubuntu 24.04 complète avec
+  Snap et Flatpak), mais pas encore à la main sur un ordinateur personnel.
 - Les services système ne sont pas gérés dans les lancements automatiques.
 
 ## Développer
