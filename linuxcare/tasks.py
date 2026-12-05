@@ -186,9 +186,13 @@ def caches(apply, cancel):
     run_id = history.new_id()
     destination = history.quarantine_path(run_id)
     os.makedirs(destination, mode=0o700)
+    # Recorded before anything moves: if the program is killed half-way, the files stay restorable.
+    pending = Result(WARNING, "Nettoyage interrompu avant la fin.")
+    history.record([("Nettoyer le cache personnel", pending)], True, run_id=run_id, origin=root)
     count, size, failed = collect(root, destination, cutoff, True, cancel)
     if count == 0:
         shutil.rmtree(destination, ignore_errors=True)  # holds no file
+        history.forget(run_id)
         return Result(WARNING if failed else SUCCESS, "Aucun fichier déplacé, %d échec(s)." % failed)
     result = Result(WARNING if failed else SUCCESS,
                     "%d fichier(s) (%s) mis de côté, %d échec(s)." % (count, format_size(size), failed),

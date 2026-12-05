@@ -57,6 +57,25 @@ class QuarantineTests(Sandbox):
             self.assertEqual(handle.read(), b"content")
         self.assertEqual(history.entries()[0]["held_count"], 0)
 
+    def test_killed_half_way_stays_restorable(self):
+        first = write(self.path(".cache", "a"), age=30)
+        real = tasks.collect
+
+        def killed(*args):
+            real(*args)
+            raise KeyboardInterrupt
+
+        with mock.patch.object(tasks, "collect", killed), self.assertRaises(KeyboardInterrupt):
+            self.clean()
+        entry = history.entries()[0]
+        self.assertEqual(history.restore(entry["id"]), (1, 0))
+        self.assertTrue(os.path.exists(first))
+
+    def test_nothing_to_move_leaves_no_pending_record(self):
+        os.makedirs(self.path(".cache"))
+        self.assertEqual(self.clean()["held_count"], 0)
+        self.assertEqual(len(history.entries()), 1)
+
     def test_restore_odd_folder_names(self):
         names = [("end.", "a"), ("dir..", "b"), (".hidden.", ".", "c"), ("d",)]
         paths = [write(self.path(".cache", *parts), age=30) for parts in names]

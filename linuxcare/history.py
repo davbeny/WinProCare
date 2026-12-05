@@ -47,6 +47,14 @@ def record(results, applied, data=None, run_id=None, origin=None):
     return run_id
 
 
+def forget(run_id, data=None):
+    """Removes the record of a run that changed nothing."""
+    try:
+        os.remove(os.path.join(data or data_directory(), "history", check_id(run_id) + ".json"))
+    except FileNotFoundError:
+        pass
+
+
 def held_files(run_id, data=None):
     root = quarantine_path(run_id, data)
     for folder, directories, files in os.walk(root, followlinks=False):
