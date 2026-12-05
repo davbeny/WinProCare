@@ -1,7 +1,7 @@
 name: macOS tests
 on:
   push:
-    branches: [maccare]
+    branches: [maccare-2.0]
   workflow_dispatch:
 permissions:
   contents: read
@@ -32,6 +32,10 @@ jobs:
           screencapture -x ci-output/maccare.png || echo "Screenshot unavailable"
           pgrep -x MacCare
           swift ci/window.swift
+          pkill -x MacCare
+      - name: End-to-end scenario in the packaged application
+        timeout-minutes: 12
+        run: MACCARE_SMOKE="$PWD/ci-output" MacCare.app/Contents/MacOS/MacCare
       - name: Package
         run: ditto -c -k --keepParent MacCare.app MacCare-universal.zip
       - uses: actions/upload-artifact@v4
@@ -67,5 +71,14 @@ jobs:
           sleep 15
           pgrep -x MacCare
           swift ci/window.swift
+          pkill -x MacCare
+      - name: End-to-end scenario on Apple Silicon
+        timeout-minutes: 8
+        run: MACCARE_SMOKE="$PWD/ci-output" MacCare.app/Contents/MacOS/MacCare
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots-${{ matrix.image }}
+          path: ci-output
       - name: Tests and native tasks on Apple Silicon
         run: swift test

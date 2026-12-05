@@ -4,120 +4,61 @@ import MacCareCore
 
 @main
 struct MacCareApp: App {
+    @StateObject private var model = Model()
+
     var body: some Scene {
         WindowGroup("MacCare") {
-            ContentView().frame(minWidth: 900, minHeight: 600)
-        }
-    }
-}
-
-@MainActor
-final class Model: ObservableObject {
-    @Published var selected: Set<MaintenanceTask> = [.health, .security, .caches]
-    @Published var simulate = true
-    @Published var running = false
-    @Published var status = "Prêt."
-    @Published var progress = 0.0
-    @Published var log = ""
-    private var cancel = CancelFlag()
-
-    func stop() {
-        cancel.cancel()
-        status = "Annulation en cours…"
-    }
-
-    func start() {
-        let tasks = MaintenanceTask.allCases.filter { selected.contains($0) }
-        guard !tasks.isEmpty, !running else { return }
-        let apply = !simulate
-        let flag = CancelFlag()
-        cancel = flag
-        running = true
-        log = apply ? "" : "SIMULATION : aucune modification.\n"
-        progress = 0
-        Task {
-            var problems = 0
-            for (index, task) in tasks.enumerated() {
-                status = "\(index + 1)/\(tasks.count) : \(task.title)"
-                let result = await Task.detached { task.run(apply: apply, cancel: flag) }.value
-                if result.status == .failed || result.status == .warning { problems += 1 }
-                log += "\n■ \(task.title) : \(result.status.rawValue)\n\(result.summary)\n"
-                log += result.details.map { "    \($0)\n" }.joined()
-                progress = Double(index + 1) / Double(tasks.count)
-            }
-            status = flag.isCancelled ? "Annulé." : "Terminé. \(problems) tâche(s) à vérifier."
-            running = false
-        }
-    }
-
-    func save() {
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = "Rapport MacCare.txt"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        do {
-            try log.write(to: url, atomically: true, encoding: .utf8)
-            status = "Rapport enregistré."
-        } catch {
-            status = "Échec de l'enregistrement : \(error.localizedDescription)"
+            ContentView(model: model)
+                .frame(minWidth: 940, minHeight: 620)
+                .task {
+                    model.purgeExpired()
+                    if let folder = Smoke.folder { await Smoke.run(model, output: folder) }
+                }
         }
     }
 }
 
 struct ContentView: View {
-    @StateObject private var model = Model()
-    @State private var confirming = false
+    @ObservedObject var model: Model
 
     var body: some View {
-        HSplitView {
-            List(MaintenanceTask.allCases) { task in
-                Toggle(isOn: Binding(
-                    get: { model.selected.contains(task) },
-                    set: { on in
-                        if on { model.selected.insert(task) } else { model.selected.remove(task) }
-                    })) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(task.title).font(.headline)
-                        Text(task.explanation).font(.caption).foregroundColor(.secondary)
-                        Text(task.modifiesSystem ? "Modifie le Mac" : "Lecture seule")
-                            .font(.caption2).foregroundColor(task.modifiesSystem ? .orange : .green)
-                    }
+        VStack(spacing: 10) {
+            Picker("", selection: $model.page) {
+                ForEach(Page.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .frame(maxWidth: 620)
+            .disabled(model.running)
+
+            Group {
+                switch model.page {
+                case .home: HomeView(model: model)
+                case .apps: AppsView(model: model)
+                case .disk: DiskView(model: model)
+                case .history: HistoryView(model: model)
+                case .tools: ToolsView(model: model)
                 }
-                .padding(.vertical, 4)
             }
             .disabled(model.running)
-            .frame(minWidth: 340, idealWidth: 380)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
 
-            VStack(alignment: .leading, spacing: 12) {
-                ScrollView {
-                    Text(model.log.isEmpty ? "Choisissez des tâches puis cliquez sur Lancer." : model.log)
-                        .font(.system(.body, design: .monospaced))
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(model.status).lineLimit(2)
+                    ProgressView(value: model.progress)
                 }
-                Text(model.status)
-                ProgressView(value: model.progress)
-                HStack {
-                    Toggle("Simulation", isOn: $model.simulate).disabled(model.running)
-                    Spacer()
-                    Button("Enregistrer le rapport") { model.save() }.disabled(model.running || model.log.isEmpty)
-                    Button("Annuler") { model.stop() }.disabled(!model.running)
-                    Button("Lancer") {
-                        if !model.simulate && model.selected.contains(where: { $0.modifiesSystem }) {
-                            confirming = true
-                        } else {
-                            model.start()
-                        }
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(model.running || model.selected.isEmpty)
-                }
+                Button("Annuler") { model.stop() }.disabled(!model.running)
             }
-            .padding()
-            .frame(minWidth: 480)
         }
-        .confirmationDialog("Ces tâches vont modifier votre Mac. Continuer ?", isPresented: $confirming) {
-            Button("Continuer") { model.start() }
+        .padding()
+        .alert(model.pending?.title ?? "", isPresented: Binding(
+            get: { model.pending != nil },
+            set: { if !$0 { model.pending = nil } }), presenting: model.pending) { confirmation in
+            ForEach(confirmation.choices) { choice in
+                Button(choice.label, role: .destructive) { choice.action() }
+            }
             Button("Annuler", role: .cancel) {}
-        }
+        } message: { Text($0.message) }
     }
 }

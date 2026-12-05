@@ -27,9 +27,15 @@ final class IntegrationTests: XCTestCase {
         let file = caches.appendingPathComponent("old.bin")
         try Data(count: 4096).write(to: file)
         try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -30 * 86400)], ofItemAtPath: file.path)
-        run(.caches, apply: true)
-        run(.logs, apply: true)
+        let history = History()
+        let id = Maintenance.execute([.caches, .logs], apply: true, cancel: CancelFlag(), history: history, report: { task, result in
+            print("== \(task.rawValue): \(result.status.rawValue) \(result.summary)")
+        })
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        let outcome = try history.restore(id)
+        print("restored \(outcome.restored), kept \(outcome.kept)")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+        try FileManager.default.removeItem(at: caches)
     }
 
     func testCommandCanBeCancelled() {

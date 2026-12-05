@@ -1,7 +1,7 @@
 import Foundation
 
 public enum MaintenanceTask: String, CaseIterable, Identifiable, Sendable {
-    case health, systemUpdates, security, brew, caches, logs, largeFiles, processes, startup
+    case health, systemUpdates, security, brew, caches, logs, derivedData, largeFiles, processes, startup
 
     public var id: String { rawValue }
 
@@ -13,6 +13,7 @@ public enum MaintenanceTask: String, CaseIterable, Identifiable, Sendable {
         case .brew: return "Mettre à jour Homebrew"
         case .caches: return "Nettoyer les caches"
         case .logs: return "Nettoyer les anciens journaux"
+        case .derivedData: return "Nettoyer les données de compilation Xcode"
         case .largeFiles: return "Trouver les gros fichiers"
         case .processes: return "Processus les plus actifs"
         case .startup: return "Éléments lancés automatiquement"
@@ -25,17 +26,29 @@ public enum MaintenanceTask: String, CaseIterable, Identifiable, Sendable {
         case .systemUpdates: return "Liste les mises à jour. L'installation se fait dans Réglages Système."
         case .security: return "FileVault, Gatekeeper, protection de l'intégrité et coupe-feu."
         case .brew: return "La simulation liste les paquets en retard."
-        case .caches: return "Fichiers de plus de 7 jours déplacés dans la Corbeille. Fermez vos applications."
-        case .logs: return "Journaux de plus de 30 jours déplacés dans la Corbeille."
+        case .caches: return "Fichiers de plus de 7 jours mis de côté, restaurables. Fermez vos applications."
+        case .logs: return "Journaux de plus de 30 jours mis de côté, restaurables."
+        case .derivedData: return "DerivedData de plus de 7 jours mis de côté, restaurable. Fermez Xcode."
         case .largeFiles: return "Les 20 plus gros fichiers de votre dossier personnel, hors Bibliothèque et fichiers cachés."
         case .processes: return "Les plus gros consommateurs de processeur et de mémoire."
         case .startup: return "Agents et démons installés par des applications."
         }
     }
 
-    public var modifiesSystem: Bool { self == .brew || self == .caches || self == .logs }
+    public var modifiesSystem: Bool { self == .brew || cleanTarget != nil }
 
-    public func run(apply: Bool, cancel: CancelFlag) -> TaskResult {
+    /// Folder (relative to the home folder) and age of the files a cleanup task puts aside.
+    public var cleanTarget: (folder: String, days: Int)? {
+        switch self {
+        case .caches: return ("Library/Caches", 7)
+        case .logs: return ("Library/Logs", 30)
+        case .derivedData: return ("Library/Developer/Xcode/DerivedData", 7)
+        default: return nil
+        }
+    }
+
+    /// `quarantine` receives the cleaned files; without it a cleanup cannot be applied.
+    public func run(apply: Bool, cancel: CancelFlag, home: URL = Checks.home, quarantine: URL? = nil) -> TaskResult {
         if cancel.isCancelled { return TaskResult(.skipped, "Annulé.") }
         let result: TaskResult
         switch self {
@@ -43,8 +56,7 @@ public enum MaintenanceTask: String, CaseIterable, Identifiable, Sendable {
         case .systemUpdates: result = Checks.systemUpdates(cancel)
         case .security: result = Checks.security(cancel)
         case .brew: result = Checks.brew(apply: apply, cancel: cancel)
-        case .caches: result = Checks.clean(folder: "Caches", days: 7, apply: apply, cancel: cancel)
-        case .logs: result = Checks.clean(folder: "Logs", days: 30, apply: apply, cancel: cancel)
+        case .caches, .logs, .derivedData: result = Checks.clean(self, home: home, quarantine: quarantine, apply: apply, cancel: cancel)
         case .largeFiles: result = Checks.largeFiles(cancel)
         case .processes: result = Checks.processes(cancel)
         case .startup: result = Checks.startup()
@@ -53,8 +65,8 @@ public enum MaintenanceTask: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-enum Checks {
-    static let home = FileManager.default.homeDirectoryForCurrentUser
+public enum Checks {
+    public static let home = FileManager.default.homeDirectoryForCurrentUser
 
     static func health(_ cancel: CancelFlag) -> TaskResult {
         var details: [String] = []
@@ -136,23 +148,17 @@ enum Checks {
         return TaskResult(.preview, "\(output.lines.count) ligne(s) signalée(s) par Homebrew.", output.lines)
     }
 
-    static func clean(folder: String, days: Int, apply: Bool, cancel: CancelFlag) -> TaskResult {
-        let manager = FileManager.default
-        let library = home.appendingPathComponent("Library")
-        let staging = library.appendingPathComponent("Application Support/MacCare/MacCare \(folder) \(UUID().uuidString.prefix(8))")
-        let cutoff = Date().addingTimeInterval(-Double(days) * 86400)
-        let outcome = Cleaner.collect(root: library.appendingPathComponent(folder), destination: staging, olderThan: cutoff, apply: apply, cancel: cancel)
+    static func clean(_ task: MaintenanceTask, home: URL, quarantine: URL?, apply: Bool, cancel: CancelFlag) -> TaskResult {
+        guard let target = task.cleanTarget else { return TaskResult(.failed, "Tâche inattendue.") }
+        if apply && quarantine == nil { return TaskResult(.failed, "Aucun dossier de mise de côté.") }
+        let cutoff = Date().addingTimeInterval(-Double(target.days) * 86400)
+        let outcome = Cleaner.collect(root: home.appendingPathComponent(target.folder),
+                                      destination: quarantine?.appendingPathComponent(task.rawValue) ?? home,
+                                      olderThan: cutoff, apply: apply, cancel: cancel)
         let size = formatSize(outcome.bytes)
-        if !apply { return TaskResult(.preview, "\(outcome.count) fichier(s) (\(size)) seraient mis à la Corbeille.") }
-        if outcome.count > 0 {
-            do {
-                try manager.trashItem(at: staging, resultingItemURL: nil)
-            } catch {
-                return TaskResult(.failed, "Mise à la Corbeille impossible. Les fichiers sont dans : \(staging.path)", [error.localizedDescription])
-            }
-        }
-        let note = "L'espace sera libéré quand vous viderez la Corbeille."
-        return TaskResult(outcome.failed > 0 ? .warning : .success, "\(outcome.count) fichier(s) (\(size)) déplacés, \(outcome.failed) échec(s).", [note])
+        if !apply { return TaskResult(.preview, "\(outcome.count) fichier(s) (\(size)) seraient mis de côté.") }
+        let note = "Restaurables \(History.keepDays) jours depuis Historique ; la place est libérée ensuite ou sur demande."
+        return TaskResult(outcome.failed > 0 ? .warning : .success, "\(outcome.count) fichier(s) (\(size)) mis de côté, \(outcome.failed) échec(s).", [note])
     }
 
     static func largeFiles(_ cancel: CancelFlag) -> TaskResult {
@@ -201,5 +207,37 @@ enum Checks {
         }
         details.append("Ouverture à la connexion : Réglages Système > Général > Ouverture.")
         return TaskResult(.success, "\(count) agent(s) ou démon(s) trouvés.", details)
+    }
+}
+
+public enum Maintenance {
+    /// Runs tasks in order and records them. The record is written before anything is moved,
+    /// so files stay restorable even if the application is stopped half-way.
+    @discardableResult
+    public static func execute(_ tasks: [MaintenanceTask], apply: Bool, cancel: CancelFlag, home: URL = Checks.home,
+                               history: History = History(), starting: ((Int, MaintenanceTask) -> Void)? = nil,
+                               report: ((MaintenanceTask, TaskResult) -> Void)? = nil) -> String {
+        let id = History.newID()
+        var entry = HistoryEntry(id: id, date: Date(), applied: apply, results: [], origins: [:])
+        if apply {
+            for task in tasks {
+                if let target = task.cleanTarget { entry.origins[task.rawValue] = home.appendingPathComponent(target.folder).path }
+            }
+        }
+        let recorded = (try? history.record(entry)) != nil
+        for (index, task) in tasks.enumerated() {
+            if cancel.isCancelled { break }
+            starting?(index, task)
+            let result: TaskResult
+            if apply && task.cleanTarget != nil && !recorded {
+                result = TaskResult(.failed, "Historique impossible à écrire : rien n'a été déplacé.")
+            } else {
+                result = task.run(apply: apply, cancel: cancel, home: home, quarantine: try? history.quarantine(id))
+            }
+            entry.results.append(HistoryResult(title: task.title, status: result.status.rawValue, summary: result.summary))
+            try? history.record(entry)
+            report?(task, result)
+        }
+        return id
     }
 }
