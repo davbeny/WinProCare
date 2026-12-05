@@ -3,9 +3,9 @@ import glob
 import heapq
 import os
 import shutil
-import tempfile
 import time
 
+from . import history
 from .core import (FAILED, PREVIEW, SKIPPED, SUCCESS, WARNING, Result, collect, format_size, run, walk_files)
 
 
@@ -21,7 +21,7 @@ class Task:
             result = self.function(apply and self.modifies, cancel)
         except Exception as error:  # one broken check must not stop the others
             result = Result(FAILED, "%s : %s" % (type(error).__name__, error))
-        if cancel.is_set():
+        if cancel.is_set() and not getattr(result, "quarantine", None):
             return Result(SKIPPED, "Annulé.", result.details)
         return result
 
@@ -178,26 +178,23 @@ def snap(apply, cancel):
 
 
 def caches(apply, cancel):
-    home = os.path.expanduser("~")
-    root = os.environ.get("XDG_CACHE_HOME") or os.path.join(home, ".cache")
-    base = os.path.join(home, ".local", "share", "linuxcare")
+    root = history.cache_directory()
     cutoff = time.time() - 7 * 86400
     if not apply:
         count, size, _ = collect(root, None, cutoff, False, cancel)
-        return Result(PREVIEW, "%d fichier(s) (%s) seraient mis à la corbeille." % (count, format_size(size)))
-    if not shutil.which("gio"):
-        return Result(SKIPPED, "La commande gio est absente : corbeille indisponible.")
-    os.makedirs(base, exist_ok=True)
-    staging = tempfile.mkdtemp(prefix="caches-%s-" % time.strftime("%Y%m%d"), dir=base)
-    count, size, failed = collect(root, staging, cutoff, True, cancel)
+        return Result(PREVIEW, "%d fichier(s) (%s) seraient mis de côté." % (count, format_size(size)))
+    run_id = history.new_id()
+    destination = history.quarantine_path(run_id)
+    os.makedirs(destination, mode=0o700)
+    count, size, failed = collect(root, destination, cutoff, True, cancel)
     if count == 0:
-        shutil.rmtree(staging, ignore_errors=True)  # holds no file
+        shutil.rmtree(destination, ignore_errors=True)  # holds no file
         return Result(WARNING if failed else SUCCESS, "Aucun fichier déplacé, %d échec(s)." % failed)
-    trashed = run(["gio", "trash", staging], timeout=300)
-    if not trashed.ok:
-        return Result(FAILED, "Mise à la corbeille impossible. Les fichiers sont dans %s" % staging, trashed.lines)
-    return Result(WARNING if failed else SUCCESS, "%d fichier(s) (%s) mis à la corbeille, %d échec(s)." % (count, format_size(size), failed),
-                  ["L'espace sera libéré quand vous viderez la corbeille."])
+    result = Result(WARNING if failed else SUCCESS,
+                    "%d fichier(s) (%s) mis de côté, %d échec(s)." % (count, format_size(size), failed),
+                    ["Restaurables 7 jours depuis Historique. La place est libérée ensuite, ou sur demande."])
+    result.quarantine = (run_id, root)
+    return result
 
 
 def large_files(apply, cancel):
@@ -239,7 +236,7 @@ TASKS = [
     Task("updates", "Mettre à jour les paquets", "APT upgrade, sans supprimer de paquet.", True, True, False, updates),
     Task("flatpak", "Mettre à jour les Flatpak", "La simulation liste les mises à jour.", True, False, False, flatpak),
     Task("snap", "Mettre à jour les Snap", "La simulation liste les mises à jour.", True, True, False, snap),
-    Task("caches", "Nettoyer le cache personnel", "Fichiers de plus de 7 jours mis à la corbeille. Fermez vos applications.", True, False, True, caches),
+    Task("caches", "Nettoyer le cache personnel", "Fichiers de plus de 7 jours mis de côté, restaurables. Fermez vos applications.", True, False, True, caches),
     Task("autoremove", "Retirer les paquets inutiles", "APT autoremove. Lisez la liste en simulation avant.", True, True, False, autoremove),
     Task("aptcache", "Vider le cache APT", "Paquets déjà téléchargés. Suppression définitive.", True, True, False, apt_cache),
     Task("journal", "Réduire les journaux système", "Supprime définitivement les entrées de plus de 30 jours.", True, True, False, journal),
@@ -247,3 +244,22 @@ TASKS = [
     Task("processes", "Processus les plus actifs", "Processeur et mémoire.", False, False, False, processes),
     Task("startup", "Lancements automatiques", "Applications de session et services activés.", False, False, False, startup),
 ]
+
+
+def execute_all(tasks, apply, cancel, progress=None, report=None, data=None):
+    """Runs tasks in order, then writes one history entry (plus one per quarantine)."""
+    results = []
+    for index, task in enumerate(tasks):
+        if progress:
+            progress(index, len(tasks), task.title)
+        result = task.execute(apply, cancel)
+        results.append((task.title, result))
+        if report:
+            report(task, result)
+        quarantine = getattr(result, "quarantine", None)
+        if quarantine:  # written at once, so that an interrupted run can still be restored
+            history.record([(task.title, result)], True, data, quarantine[0], quarantine[1])
+    others = [(t, r) for t, r in results if not getattr(r, "quarantine", None)]
+    if others:
+        history.record(others, apply, data)
+    return results

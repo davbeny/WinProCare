@@ -34,10 +34,11 @@ Version: $VERSION
 Section: admin
 Priority: optional
 Architecture: all
-Depends: python3 (>= 3.8), python3-gi, gir1.2-gtk-3.0, procps
-Recommends: pkexec | policykit-1, libglib2.0-bin
+Depends: python3 (>= 3.8), python3-gi, python3-gi-cairo, gir1.2-gtk-3.0, procps
+Recommends: pkexec | policykit-1, libglib2.0-bin, xdg-utils
 Maintainer: davbeny <davbeny@users.noreply.github.com>
 Description: Maintenance prudente pour Ubuntu et Debian
- Bilan de santé, mises à jour et nettoyages avec mode simulation.
+ Analyse avec recommandations, carte du disque, doublons, applications,
+ historique restaurable, mises à jour et nettoyages avec mode simulation.
 CONTROL
 dpkg-deb --root-owner-group --build "$STAGE" "dist/linuxcare_${VERSION}_all.deb"

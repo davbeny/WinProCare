@@ -1,7 +1,7 @@
 name: Linux tests
 on:
   push:
-    branches: [linuxcare]
+    branches: [linuxcare-2.0]
   workflow_dispatch:
 permissions:
   contents: read
@@ -10,13 +10,35 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: ["ubuntu:22.04", "ubuntu:24.04", "debian:12", "debian:13"]
+        image: ["ubuntu:22.04", "ubuntu:24.04", "ubuntu:26.04", "debian:12", "debian:13"]
     runs-on: ubuntu-latest
     container: ${{ matrix.image }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
-      - run: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y python3 python3-gi gir1.2-gtk-3.0 procps libglib2.0-bin xvfb xauth
+      - run: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y python3 python3-gi python3-gi-cairo gir1.2-gtk-3.0 procps libglib2.0-bin xvfb xauth xterm
       - uses: actions/checkout@v4
-      - run: python3 -m unittest discover -s tests -v
-      - run: PYTHONPATH=. xvfb-run -a python3 tests/gui_smoke.py window.png
-      - run: sh packaging/build-deb.sh && apt-get install -y ./dist/*.deb && linuxcare --cli --task health,security
+      - name: Unit tests, including a real uninstall of a test package
+        run: LINUXCARE_REAL_APT=1 python3 -m unittest discover -s tests -v
+      - name: Unit tests as an ordinary user
+        run: |
+          useradd -m tester
+          cp -r . /home/tester/src && chown -R tester /home/tester/src
+          su tester -c 'cd /home/tester/src && python3 -m unittest discover -s tests'
+      - name: Click through the interface
+        run: PYTHONPATH=. xvfb-run -a -s "-screen 0 1280x800x24" python3 tests/gui_smoke.py screens
+      - name: Install the package and use it
+        run: |
+          sh packaging/build-deb.sh
+          apt-get install -y ./dist/*.deb
+          linuxcare --version
+          linuxcare --analyze
+          linuxcare --task health,security,largefiles,startup
+          linuxcare --history
+          apt-get remove -y linuxcare
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screens-${{ strategy.job-index }}
+          path: |
+            screens/
+            dist/*.deb
