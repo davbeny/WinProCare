@@ -118,6 +118,40 @@ final class DiskTests: SandboxCase {
         XCTAssertGreaterThanOrEqual(found.root.size, 0)
     }
 
+    /// The scanner must agree with the system tool "du" on a tree with odd names and several levels.
+    func testAgreesWithDu() throws {
+        for index in 0..<200 {
+            try write("t/d\(index % 7)/é e \(index % 3)/f\(index).bin", random(1_000 + index * 997))
+        }
+        try write("t/big", random(5_000_000))
+        try link("t/loop", to: "t")
+        let found = Disk.scan(path("t"))
+        XCTAssertEqual(found.files, 201)
+        let output = runCommand("/usr/bin/du", ["-sk", path("t")], cancel: CancelFlag())
+        let du = Int64(output.text.split(separator: "\t").first.flatMap { Int64($0) } ?? 0) * 1024
+        // du also counts the folders and the link themselves.
+        XCTAssertLessThanOrEqual(found.root.size, du)
+        XCTAssertGreaterThan(found.root.size, du * 95 / 100)
+        let folder = try XCTUnwrap(found.root.children.first { $0.name == "d0" })
+        XCTAssertTrue(Disk.exists(folder.path))
+        XCTAssertTrue(folder.children.allSatisfy { Disk.exists($0.path) })
+        XCTAssertEqual(Disk.items(found.root).first { !$0.isFolder }?.name, "big")
+    }
+
+    func testParallelMeasureAndCancel() throws {
+        for index in 0..<30 {
+            try write("Applications/A\(index).app/Contents/Info.plist",
+                      PropertyListSerialization.data(fromPropertyList: ["CFBundleIdentifier": "t.a\(index)"], format: .xml, options: 0))
+        }
+        let listed = Apps.installed(folders: [path("Applications")], measure: false)
+        XCTAssertEqual(listed.count, 30)
+        XCTAssertTrue(listed.allSatisfy { $0.size == 0 })
+        XCTAssertTrue(Apps.measure(listed).allSatisfy { $0.size > 0 })
+        let flag = CancelFlag()
+        flag.cancel()
+        XCTAssertTrue(Apps.measure(listed, cancel: flag).allSatisfy { $0.size == 0 })
+    }
+
     func testCancelAndUnreadable() throws {
         let flag = CancelFlag()
         flag.cancel()

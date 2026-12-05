@@ -21,6 +21,11 @@ struct Confirmation {
 
 enum AppsMode { case applications, startup }
 
+struct Held {
+    let count: Int
+    let size: Int64
+}
+
 @MainActor
 final class Model: ObservableObject {
     @Published var page = Page.home
@@ -45,6 +50,7 @@ final class Model: ObservableObject {
     private var scan: DiskScan?
 
     @Published var entries: [HistoryEntry] = []
+    @Published var held: [String: Held] = [:]
 
     @Published var selected: Set<MaintenanceTask> = [.health, .security, .caches]
     @Published var simulate = true
@@ -162,9 +168,23 @@ final class Model: ObservableObject {
         let home = home
         if mode == .applications {
             guard let found = await perform("Lecture des applications…", { flag in
-                Apps.installed(folders: Apps.defaultFolders(home: home), cancel: flag) { self.post("Mesure : \($0)", nil) }
+                Apps.installed(folders: Apps.defaultFolders(home: home), measure: false, cancel: flag)
             }) else { return }
+            // Names are shown at once; sizes fill in as they are measured.
             apps = found
+            guard let measured = await perform("Mesure des tailles…", { flag in
+                Apps.measure(found, cancel: flag) { path, size, count in
+                    Task { @MainActor in
+                        if let index = self.apps.firstIndex(where: { $0.path == path }) { self.apps[index].size = size }
+                        self.report("Mesure des tailles : \(count)/\(found.count)", Double(count) / Double(max(found.count, 1)))
+                    }
+                }
+            }) else { return }
+            apps = measured
+            if cancel.isCancelled {
+                status = "Mesure interrompue : certaines tailles manquent."
+                return
+            }
         } else {
             guard let found = await perform("Lecture des lancements automatiques…", { Apps.launchItems(home: home, cancel: $0) }) else { return }
             launchItems = found
@@ -305,30 +325,52 @@ final class Model: ObservableObject {
 
     // MARK: history
 
-    func loadHistory() { entries = history.entries() }
+    /// Counting kept files can take a while after a large cleanup: never on the interface thread.
+    func loadHistory() async {
+        let history = history
+        guard let found = await perform("Lecture de l'historique…", { _ -> ([HistoryEntry], [String: Held]) in
+            let entries = history.entries()
+            var held: [String: Held] = [:]
+            for entry in entries where !entry.origins.isEmpty {
+                let files = history.heldFiles(entry.id)
+                if !files.isEmpty { held[entry.id] = Held(count: files.count, size: files.reduce(0) { $0 + $1.size }) }
+            }
+            return (entries, held)
+        }) else { return }
+        (entries, held) = found
+        status = "Prêt."
+    }
 
-    func restore(_ id: String) {
-        do {
-            let outcome = try history.restore(id)
-            status = "\(outcome.restored) fichier(s) restauré(s), \(outcome.kept) laissé(s) de côté."
-        } catch {
-            status = error.localizedDescription
-        }
-        loadHistory()
+    func restore(_ id: String) async {
+        let history = history
+        guard let message = await perform("Restauration…", { _ -> String in
+            do {
+                let outcome = try history.restore(id)
+                return "\(outcome.restored) fichier(s) restauré(s), \(outcome.kept) laissé(s) de côté."
+            } catch {
+                return error.localizedDescription
+            }
+        }) else { return }
+        await loadHistory()
+        status = message
     }
 
     func askPurge(_ id: String) {
         pending = Confirmation(title: "Supprimer définitivement ces fichiers ?", message: "Ils ne pourront plus être restaurés.",
-                               choices: [Choice(label: "Supprimer") { self.purge(id) }])
+                               choices: [Choice(label: "Supprimer") { Task { await self.purge(id) } }])
     }
 
-    func purge(_ id: String) {
-        do {
-            try history.purge(id)
-            status = "Espace libéré."
-        } catch {
-            status = error.localizedDescription
-        }
-        loadHistory()
+    func purge(_ id: String) async {
+        let history = history
+        guard let message = await perform("Suppression…", { _ -> String in
+            do {
+                try history.purge(id)
+                return "Espace libéré."
+            } catch {
+                return error.localizedDescription
+            }
+        }) else { return }
+        await loadHistory()
+        status = message
     }
 }

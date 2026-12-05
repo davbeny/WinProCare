@@ -125,14 +125,46 @@ enum Smoke {
             check(false, "history keeps the cleaned files")
             return
         }
-        model.restore(entry.id)
+        await model.restore(entry.id)
         say(model.status)
         check(Disk.exists(cache.path), "restore brings the file back")
-        try FileManager.default.removeItem(at: cache)
+
+        // Clean again, then free the space for good.
+        model.request([.caches], apply: true)
+        await accept(model)
+        model.page = .history
+        await settle(model)
+        guard let second = model.entries.first(where: { model.held[$0.id] != nil }) else {
+            check(false, "second cleanup is in the history")
+            return
+        }
+        model.askPurge(second.id)
+        check(Disk.exists((try model.history.quarantine(second.id)).path), "purge asks first")
+        await accept(model)
+        check(model.held[second.id] == nil && !Disk.exists(cache.path), "purge frees the space: \(model.status)")
+
+        // Every task, in simulation, from the advanced page.
+        model.request(MaintenanceTask.allCases, apply: false)
+        await settle(model)
+        check(MaintenanceTask.allCases.allSatisfy { model.log.contains("■ \($0.title) :") }, "every task reports in simulation")
+        check(!model.log.contains(": Échec"), "no task fails in simulation")
+
+        // Cancelling an analysis.
+        let analysing = Task { await model.analyze() }
+        try await Task.sleep(nanoseconds: 500_000_000)
+        model.stop()
+        await analysing.value
+        check(model.analysis?.cancelled == true, "analysis can be cancelled: \(model.status)")
 
         model.page = .apps
         await settle(model)
+        var started = Date()
         await model.loadApps(.applications)
+        say("applications listed and measured in \(Int(Date().timeIntervalSince(started))) s")
+        started = Date()
+        let big = Disk.scan("/Applications")
+        say("/Applications: \(big.files) files, \(formatSize(big.root.size)), \(Int(Date().timeIntervalSince(started))) s")
+        check(model.apps.allSatisfy { $0.size > 0 }, "every application has a size")
         check(model.apps.contains { $0.name == "MacCareSmoke" }, "applications are listed (\(model.apps.count))")
         model.search = "MacCareSmoke"
         await shot("apps", in: output)

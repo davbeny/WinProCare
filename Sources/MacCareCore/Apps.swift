@@ -36,8 +36,7 @@ public enum Apps {
     }
 
     /// Applications in the given folders and their direct sub-folders. Links are ignored.
-    public static func installed(folders: [String], measure: Bool = true, cancel: CancelFlag = CancelFlag(),
-                                 progress: ((String) -> Void)? = nil) -> [InstalledApp] {
+    public static func installed(folders: [String], measure sizes: Bool = true, cancel: CancelFlag = CancelFlag()) -> [InstalledApp] {
         var found: [InstalledApp] = []
         func visit(_ folder: String, depth: Int) {
             for name in (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? [] where !name.hasPrefix(".") {
@@ -45,11 +44,7 @@ public enum Apps {
                 let path = (folder as NSString).appendingPathComponent(name)
                 guard let value = Disk.info(path), Disk.isDirectory(value) else { continue }
                 if name.hasSuffix(".app") {
-                    guard var app = application(path) else { continue }
-                    if measure {
-                        progress?(app.name)
-                        app.size = Disk.scan(path, cancel: cancel).root.size
-                    }
+                    guard let app = application(path) else { continue }
                     found.append(app)
                 } else if depth == 0 {
                     visit(path, depth: 1)
@@ -57,7 +52,32 @@ public enum Apps {
             }
         }
         folders.forEach { visit($0, depth: 0) }
-        return found.sorted { $0.size != $1.size ? $0.size > $1.size : $0.name < $1.name }
+        if sizes { return measure(found, cancel: cancel) }
+        return sorted(found)
+    }
+
+    static func sorted(_ apps: [InstalledApp]) -> [InstalledApp] {
+        apps.sorted { $0.size != $1.size ? $0.size > $1.size : $0.name < $1.name }
+    }
+
+    /// Measures several applications at once. An application not measured (cancelled) keeps a size of 0.
+    public static func measure(_ apps: [InstalledApp], cancel: CancelFlag = CancelFlag(),
+                               each: (@Sendable (String, Int64, Int) -> Void)? = nil) -> [InstalledApp] {
+        let lock = NSLock()
+        var result = apps
+        var done = 0
+        DispatchQueue.concurrentPerform(iterations: apps.count) { index in
+            if cancel.isCancelled { return }
+            let scan = Disk.scan(apps[index].path, cancel: cancel)
+            if scan.cancelled { return }
+            lock.lock()
+            result[index].size = scan.root.size
+            done += 1
+            let count = done
+            lock.unlock()
+            each?(apps[index].path, scan.root.size, count)
+        }
+        return sorted(result)
     }
 
     /// Data folders named exactly after the application's identifier. Nothing is guessed from its name.

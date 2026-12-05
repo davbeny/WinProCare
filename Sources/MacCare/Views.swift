@@ -130,7 +130,7 @@ struct AppsView: View {
                                     Image(nsImage: NSWorkspace.shared.icon(forFile: app.path)).resizable().frame(width: 32, height: 32)
                                     VStack(alignment: .leading) {
                                         Text(app.name).font(.headline)
-                                        Text("\(formatSize(app.size))  ·  version \(app.version)  ·  \(app.bundleID)")
+                                        Text("\(app.size > 0 ? formatSize(app.size) : "taille non mesurée")  ·  version \(app.version)  ·  \(app.bundleID)")
                                             .font(.caption).foregroundColor(.secondary).lineLimit(1)
                                     }
                                     Spacer()
@@ -294,18 +294,17 @@ struct HistoryView: View {
                 }
             }
         }
-        .onAppear { model.loadHistory() }
+        .task { await model.loadHistory() }
     }
 
     private func card(_ entry: HistoryEntry) -> some View {
-        let held = model.history.heldFiles(entry.id)
-        return Card {
+        Card {
             Text("\(entry.date.formatted(date: .abbreviated, time: .shortened))  ·  \(entry.applied ? "Appliqué" : "Simulation")").font(.headline)
             ForEach(Array(entry.results.enumerated()), id: \.offset) { Text("\($0.element.title) : \($0.element.summary)") }
-            if !held.isEmpty {
-                Text("\(held.count) fichier(s) restaurables (\(formatSize(held.reduce(0) { $0 + $1.size }))).").foregroundColor(.secondary)
+            if let held = model.held[entry.id] {
+                Text("\(held.count) fichier(s) restaurables (\(formatSize(held.size))).").foregroundColor(.secondary)
                 HStack {
-                    Button("Restaurer les fichiers") { model.restore(entry.id) }.buttonStyle(.borderedProminent)
+                    Button("Restaurer les fichiers") { Task { await model.restore(entry.id) } }.buttonStyle(.borderedProminent)
                     Button("Libérer l'espace maintenant") { model.askPurge(entry.id) }
                 }
             }

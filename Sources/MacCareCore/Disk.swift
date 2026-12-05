@@ -61,57 +61,79 @@ public enum Disk {
     public static func isLink(_ path: String) -> Bool { info(path).map { $0.st_mode & S_IFMT == S_IFLNK } ?? false }
 
     /// Sizes are the space really used on disk; hard links are counted once.
+    /// Uses fts, the traversal behind "du": much faster than listing and examining each path through Foundation.
     public static func scan(_ path: String, cancel: CancelFlag = CancelFlag(), progress: ((Int) -> Void)? = nil) -> DiskScan {
         var result = DiskScan(root: DiskNode(path))
-        guard let top = info(path), isDirectory(top) else {
+        guard let top = info(path), isDirectory(top), let copy = strdup(path) else {
             result.inaccessible = 1
             return result
         }
-        var pending: [(DiskNode, String)] = [(result.root, path)]
-        var order: [DiskNode] = []
+        defer { free(copy) }
+        var arguments: [UnsafeMutablePointer<CChar>?] = [copy, nil]
+        guard let tree = fts_open(&arguments, FTS_PHYSICAL | FTS_NOCHDIR, nil) else {
+            result.inaccessible = 1
+            return result
+        }
+        defer { fts_close(tree) }
+        var stack: [DiskNode] = []
         var seen = Set<UInt64>()
-        while let (node, folder) = pending.popLast() {
-            if cancel.isCancelled {
-                result.cancelled = true
-                break
-            }
-            order.append(node)
-            autoreleasepool {
-                guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder) else {
-                    result.inaccessible += 1
-                    return
-                }
-                for name in names {
-                    let child = (folder as NSString).appendingPathComponent(name)
-                    guard let value = info(child) else { continue }
-                    if isDirectory(value) {
-                        if value.st_dev != top.st_dev {
-                            result.skippedVolumes += 1
-                            continue
-                        }
-                        let next = DiskNode(name, parent: node)
-                        node.children.append(next)
-                        pending.append((next, child))
-                    } else if isRegular(value) {
-                        if value.st_nlink > 1 && !seen.insert(UInt64(value.st_ino)).inserted { continue }
-                        let size = Int64(value.st_blocks) * 512
-                        node.size += size
-                        node.files += 1
-                        result.files += 1
-                        if size >= keptMinimum { node.largest.append((size, name)) }
-                        if result.files % 5000 == 0 { progress?(result.files) }
-                    }
-                }
-            }
+        var visited = 0
+
+        func name(_ entry: UnsafeMutablePointer<FTSENT>) -> String {
+            String(cString: entry.pointee.fts_path + Int(entry.pointee.fts_pathlen) - Int(entry.pointee.fts_namelen))
+        }
+        /// The folder on top of the stack is complete: add it to its parent.
+        func close() {
+            guard let node = stack.popLast() else { return }
             if node.largest.count > keptPerFolder {
                 node.largest = Array(node.largest.sorted { $0.size > $1.size }.prefix(keptPerFolder))
             }
-        }
-        // Children were appended after their parent: walk backwards to accumulate.
-        for node in order.reversed() {
             node.parent?.size += node.size
             node.parent?.files += node.files
         }
+
+        while let entry = fts_read(tree) {
+            visited += 1
+            if visited % 256 == 0 && cancel.isCancelled { break }
+            switch Int32(entry.pointee.fts_info) {
+            case FTS_D:
+                guard let parent = stack.last else {
+                    stack.append(result.root)
+                    continue
+                }
+                if entry.pointee.fts_statp.pointee.st_dev != top.st_dev {
+                    result.skippedVolumes += 1
+                    fts_set(tree, entry, FTS_SKIP)
+                    // A skipped folder is still reported once more when leaving it.
+                    stack.append(DiskNode(""))
+                    continue
+                }
+                let node = DiskNode(name(entry), parent: parent)
+                parent.children.append(node)
+                stack.append(node)
+            case FTS_DP:
+                close()
+            case FTS_DNR:
+                result.inaccessible += 1
+                close()
+            case FTS_F:
+                guard let node = stack.last else { continue }
+                let value = entry.pointee.fts_statp.pointee
+                if value.st_nlink > 1 && !seen.insert(UInt64(value.st_ino)).inserted { continue }
+                let size = Int64(value.st_blocks) * 512
+                node.size += size
+                node.files += 1
+                result.files += 1
+                if size >= keptMinimum { node.largest.append((size, name(entry))) }
+                if result.files % 5000 == 0 { progress?(result.files) }
+            case FTS_ERR:
+                result.inaccessible += 1
+            default:
+                break
+            }
+        }
+        result.cancelled = cancel.isCancelled
+        while !stack.isEmpty { close() }
         return result
     }
 

@@ -8,13 +8,16 @@ if [ "${UNIVERSAL:-0}" = "1" ]; then ARCHS="--arch arm64 --arch x86_64"; fi
 swift build -c release $ARCHS
 APP=MacCare.app
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/fr.lproj"
+printf '"CFBundleName" = "MacCare";\n' > "$APP/Contents/Resources/fr.lproj/InfoPlist.strings"
 cp "$(swift build -c release $ARCHS --show-bin-path)/MacCare" "$APP/Contents/MacOS/MacCare"
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>CFBundleExecutable</key><string>MacCare</string>
+<key>CFBundleDevelopmentRegion</key><string>fr</string>
+<key>CFBundleLocalizations</key><array><string>fr</string></array>
 <key>CFBundleIdentifier</key><string>local.maccare</string>
 <key>CFBundleName</key><string>MacCare</string>
 <key>CFBundlePackageType</key><string>APPL</string>
