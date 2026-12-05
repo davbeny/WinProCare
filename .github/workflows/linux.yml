@@ -25,7 +25,7 @@ jobs:
           cp -r . /home/tester/src && chown -R tester /home/tester/src
           su tester -c 'cd /home/tester/src && python3 -m unittest discover -s tests'
       - name: Click through the interface
-        run: PYTHONPATH=. xvfb-run -a -s "-screen 0 1280x800x24" python3 tests/gui_smoke.py screens
+        run: PYTHONPATH=. xvfb-run -a -s "-screen 0 1280x800x24" python3 -u -X faulthandler tests/gui_smoke.py screens
       - name: Install the package and use it
         run: |
           sh packaging/build-deb.sh
