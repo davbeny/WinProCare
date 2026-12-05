@@ -9,6 +9,8 @@ import sys
 import tempfile
 import time
 
+import cairo
+
 OUT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else "screens")
 os.makedirs(OUT, exist_ok=True)
 # Everything the clicks touch lives in this disposable home.
@@ -79,10 +81,11 @@ def click(window, name):
 
 
 def shot(window, name):
+    # Drawn by GTK into an image: reading the X window back crashes cairo on Ubuntu 22.04.
     pump(0.5)
-    root = window.get_window()
-    Gdk.pixbuf_get_from_window(root, 0, 0, root.get_width(), root.get_height()).savev(
-        os.path.join(OUT, name + ".png"), "png", [], [])
+    surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, window.get_allocated_width(), window.get_allocated_height())
+    window.draw(cairo.Context(surface))
+    surface.write_to_png(os.path.join(OUT, name + ".png"))
 
 
 def page(window, name):
