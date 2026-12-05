@@ -4,6 +4,10 @@ param([Parameter(Mandatory)][ValidateSet('Elevated', 'Standard')][string]$Phase)
 $ErrorActionPreference = 'Stop'
 if (-not $env:GITHUB_ACTIONS) { throw 'CI only.' }
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
+Add-Type -Namespace Wpc -Name Native -MemberDefinition @'
+[DllImport("user32.dll")] public static extern IntPtr GetParent(IntPtr window);
+[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
+'@
 $root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 $out = Join-Path $root 'ci-output'
 [void][IO.Directory]::CreateDirectory($out)
@@ -88,7 +92,15 @@ function Select-Tab($automationId) {
 function Answer($button, $label) {
     $found = Find-Element $window $id "$button" 15
     Check ($null -ne $found) "confirmation box shown: $label"
-    if ($found) { Save-Screen "confirm-$label-$button"; Press $found; Start-Sleep -Seconds 2 }
+    if ($found) {
+        Save-Screen "confirm-$label-$button"
+        # The buttons of the Windows message box do not expose the invoke pattern here: send the dialog its command.
+        $handle = [IntPtr]$found.Current.NativeWindowHandle
+        if ($handle -eq [IntPtr]::Zero) { throw "Button $button has no window handle." }
+        [void][Wpc.Native]::PostMessage([Wpc.Native]::GetParent($handle), 0x0111, [IntPtr]$button, $handle)
+        Start-Sleep -Seconds 2
+        Check ($null -eq (Find-Element $window $id "$button" 1)) "confirmation box closed: $label"
+    }
 }
 function Wait-Idle($automationId, $seconds) {
     Start-Sleep -Seconds 2
@@ -181,7 +193,26 @@ try {
         Check (Test-Path $one) "the last copy is kept: $(Get-Status)"
     }
     else {
-        Write-Host '## History without administrator rights'
+        function Clean-AsUser($label) {
+            Select-Tab 'NavHome'
+            Invoke-Button 'AnalyzeButton'
+            Wait-Idle 'AnalyzeButton' 240
+            Start-Sleep -Seconds 1
+            Invoke-Button 'CleanSelectedButton'
+            Answer 6 $label
+            Wait-Idle 'RunButton' 600
+            Check (-not (Test-Path $oldFile)) "cleaned without administrator rights: $(Get-Status)"
+        }
+        function New-OldFile {
+            $stream = [IO.File]::Create($oldFile); $stream.SetLength(400MB); $stream.Close()
+            $past = (Get-Date).AddDays(-30)
+            $item = Get-Item $oldFile; $item.CreationTime = $past; $item.LastWriteTime = $past; $item.LastAccessTime = $past
+        }
+        Check ($null -ne (Find-Element $window $id 'AnalyzeButton' 10)) 'window ready'
+        New-OldFile
+        Clean-AsUser 'cleanup-standard'
+
+        Write-Host '## Restore'
         Select-Tab 'NavHistory'
         Start-Sleep -Seconds 3
         Save-Screen 'history-standard'
@@ -195,14 +226,7 @@ try {
         Write-Host '## Free the space for good'
         $past = (Get-Date).AddDays(-30)
         $item = Get-Item $oldFile; $item.CreationTime = $past; $item.LastWriteTime = $past; $item.LastAccessTime = $past
-        Select-Tab 'NavHome'
-        Invoke-Button 'AnalyzeButton'
-        Wait-Idle 'AnalyzeButton' 240
-        Start-Sleep -Seconds 1
-        Invoke-Button 'CleanSelectedButton'
-        Answer 6 'cleanup-standard'
-        Wait-Idle 'RunButton' 600
-        Check (-not (Test-Path $oldFile)) 'cleaned again without administrator rights'
+        Clean-AsUser 'cleanup-again'
         Select-Tab 'NavHistory'
         Start-Sleep -Seconds 3
         Invoke-Named (Text-Of 'history.free')
@@ -223,6 +247,9 @@ catch {
 finally {
     if ($window) { try { $window.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close() } catch { Write-Host "Close failed: $_" } }
     Start-Sleep -Seconds 3
+    # Nothing may stay open: the next phase must find its own window.
+    Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*\WinProCare.ps1*' -and $_.ProcessId -ne $PID } |
+        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     Get-ChildItem $out -Filter '*stderr.txt' | ForEach-Object { Get-Content $_.FullName }
 }
 Write-Host "$script:failures failure(s)"
