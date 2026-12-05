@@ -4,6 +4,12 @@ public struct HistoryResult: Codable, Sendable {
     public let title: String
     public let status: String
     public let summary: String
+
+    public init(title: String, status: String, summary: String) {
+        self.title = title
+        self.status = status
+        self.summary = summary
+    }
 }
 
 public struct HistoryEntry: Codable, Identifiable, Sendable {
@@ -13,6 +19,14 @@ public struct HistoryEntry: Codable, Identifiable, Sendable {
     public var results: [HistoryResult]
     /// Quarantine sub-folder -> folder the files came from.
     public var origins: [String: String]
+
+    public init(id: String, date: Date, applied: Bool, results: [HistoryResult], origins: [String: String]) {
+        self.id = id
+        self.date = date
+        self.applied = applied
+        self.results = results
+        self.origins = origins
+    }
 }
 
 public struct HistoryError: LocalizedError {
