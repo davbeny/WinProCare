@@ -128,6 +128,39 @@ try:
     assert os.path.exists(cache), "restore button brought the file back"
     print("restore:", window.status.get_text())
 
+    # Clean again, then free the space for good.
+    page(window, "tools")
+    for key, check in window.checks.items():
+        check.set_active(key == "caches")
+    window.simulate.set_active(False)
+    click(window, "run")
+    window.simulate.set_active(True)
+    assert not os.path.exists(cache)
+    page(window, "history")
+    entry = [i for i in __import__("linuxcare.history", fromlist=["x"]).entries() if i["held_count"]][0]
+    click(window, "purge-" + entry["id"])
+    assert find(window, "restore-" + entry["id"]) is None and not os.path.exists(cache)
+    print("purge:", window.status.get_text())
+
+    # Every task from the advanced page, in simulation.
+    page(window, "tools")
+    for check in window.checks.values():
+        check.set_active(True)
+    click(window, "run")
+    from linuxcare.tasks import TASKS
+    for task in TASKS:
+        assert "■ %s :" % task.title in window.log_text(), task.key
+    assert ": Échec" not in window.log_text(), window.log_text()
+
+    # Cancelling an analysis.
+    page(window, "home")
+    find(window, "analyze").clicked()
+    pump(0.05)
+    if window.worker is not None:
+        window.cancel_button.clicked()
+        idle(window)
+        print("cancel analysis:", window.home_status.get_text())
+
     page(window, "apps")
     print("apps:", window.apps_info.get_text())
     shot(window, "apps")

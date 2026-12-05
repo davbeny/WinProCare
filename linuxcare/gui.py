@@ -685,8 +685,12 @@ class Window(Gtk.Window):
         return page
 
     def show_history(self):
+        """Counting kept files can take a while after a large cleanup: done away from the interface."""
         clear(self.history_list)
-        found = history.entries()
+        self.start(lambda cancel, progress: history.entries(), self.fill_history)
+
+    def fill_history(self, found):
+        clear(self.history_list)
         if not found:
             self.history_list.pack_start(text("Aucune opération pour le moment.", "dim"), False, False, 0)
         for item in found:
@@ -706,21 +710,26 @@ class Window(Gtk.Window):
         self.history_list.show_all()
 
     def restore(self, run_id):
-        try:
+        def work(cancel, progress):
+            progress(None, "Restauration…")
             restored, kept = history.restore(run_id)
-            self.status.set_text("%d fichier(s) restauré(s), %d laissé(s) de côté." % (restored, kept))
-        except (OSError, ValueError) as error:
-            self.status.set_text(str(error))
-        self.show_history()
+            return "%d fichier(s) restauré(s), %d laissé(s) de côté." % (restored, kept)
+
+        self.start(work, self.after_history)
 
     def purge(self, run_id):
         if not self.confirm("Supprimer définitivement ces fichiers ?", "Ils ne pourront plus être restaurés."):
             return
-        try:
+
+        def work(cancel, progress):
+            progress(None, "Suppression…")
             history.purge(run_id)
-            self.status.set_text("Espace libéré.")
-        except (OSError, ValueError) as error:
-            self.status.set_text(str(error))
+            return "Espace libéré."
+
+        self.start(work, self.after_history)
+
+    def after_history(self, message):
+        self.status.set_text(message)
         self.show_history()
 
 

@@ -42,3 +42,37 @@ jobs:
           path: |
             screens/
             dist/*.deb
+
+  real-system:
+    # A full virtual machine: systemd, journal, snap, flatpak and real administrator requests.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y python3-gi python3-gi-cairo gir1.2-gtk-3.0 xvfb xauth flatpak pkexec polkitd
+      - name: Without authorisation, an administrator action fails cleanly
+        run: |
+          if timeout 60 /usr/bin/python3 -m linuxcare --task aptcache --apply > refused.txt 2>&1; then code=0; else code=$?; fi
+          cat refused.txt
+          test "$code" = 1
+          grep -q "Échec" refused.txt
+      - name: Authorise the runner user for the following tests
+        run: |
+          echo 'polkit.addRule(function(action, subject) { if (subject.user == "runner") return polkit.Result.YES; });' | sudo tee /etc/polkit-1/rules.d/00-ci.rules
+          sudo systemctl restart polkit
+      - name: Real packages, snap, flatpak and journal
+        run: /usr/bin/python3 -u tests/system_check.py
+      - name: Interface on a real system
+        run: PYTHONPATH=. xvfb-run -a -s "-screen 0 1280x800x24" /usr/bin/python3 -u -X faulthandler tests/gui_smoke.py screens
+      - name: Package install and removal
+        run: |
+          sh packaging/build-deb.sh
+          sudo apt-get install -y ./dist/*.deb
+          linuxcare --analyze
+          sudo apt-get remove -y linuxcare
+          test ! -e /usr/bin/linuxcare
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screens-real-system
+          path: screens/

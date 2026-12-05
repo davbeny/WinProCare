@@ -281,6 +281,27 @@ class AppTests(unittest.TestCase):
             self.assertNotIn("xterm", [a.key.split(":")[0] for a in apps.installed()])
 
 
+@unittest.skipUnless(os.environ.get("LINUXCARE_REAL_APT") and os.geteuid() == 0, "disposable machine only")
+class RealPackageTaskTests(unittest.TestCase):
+    """The tasks that change the system, for real."""
+
+    def apply(self, key):
+        result = next(t for t in tasks.TASKS if t.key == key).execute(True, threading.Event())
+        print("\n%s: %s %s" % (key, result.status, result.summary))
+        return result
+
+    def test_update_clean_and_autoremove(self):
+        self.assertEqual(self.apply("updates").status, core.SUCCESS)
+        subprocess.run(["apt-get", "install", "-y", "-qq", "sl"], check=True, capture_output=True)
+        subprocess.run(["apt-mark", "auto", "sl"], check=True, capture_output=True)
+        removed = self.apply("autoremove")
+        self.assertEqual(removed.status, core.SUCCESS)
+        state = subprocess.run(["dpkg-query", "-W", "-f", "${db:Status-Status}", "sl"], capture_output=True, text=True)
+        self.assertNotEqual(state.stdout, "installed")
+        self.assertEqual(self.apply("aptcache").status, core.SUCCESS)
+        self.assertFalse([n for n in os.listdir("/var/cache/apt/archives") if n.endswith(".deb")])
+
+
 class AnalysisTests(unittest.TestCase):
     def test_nothing_known_nothing_said(self):
         self.assertEqual(analysis.recommend({}), [])
