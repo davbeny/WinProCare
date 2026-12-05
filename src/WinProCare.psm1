@@ -277,4 +277,6 @@ Export-ModuleMember -Function Set-WpcLanguage, Get-WpcString, Format-WpcSize, Ne
     Test-WpcSafeTempRoot, Remove-WpcOldFiles, Test-WpcAdmin, Get-WpcTaskCatalog, Invoke-WpcRun,
     Export-WpcReport, Get-WpcProfile, Measure-WpcProcessDelta, Test-WpcSecurityCategory,
     Invoke-WpcAnalysis, ConvertTo-WpcRecommendation, Get-WpcTreemap, Invoke-WpcDiskScan,
-    Get-WpcHistory, Restore-WpcQuarantine, Remove-WpcQuarantine, Clear-WpcExpiredQuarantine
+    Get-WpcHistory, Restore-WpcQuarantine, Remove-WpcQuarantine, Clear-WpcExpiredQuarantine,
+    Get-WpcInstalledProgram, Split-WpcCommandLine, Start-WpcUninstall, Get-WpcStartupEntry, Set-WpcStartupEntry,
+    Find-WpcDuplicate, Test-WpcRecyclable, Move-WpcToRecycleBin, Remove-WpcDuplicateCopy

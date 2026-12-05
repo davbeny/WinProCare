@@ -100,8 +100,6 @@
         </Grid.RowDefinitions>
         <DockPanel Grid.Row="0" Margin="0,0,0,14">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                <Button x:Name="AppsButton"/>
-                <Button x:Name="StartupButton"/>
                 <Button x:Name="ElevateButton" Background="#92400E"/>
             </StackPanel>
             <StackPanel>
@@ -151,6 +149,18 @@
                     </Grid>
                 </Grid>
             </TabItem>
+            <TabItem x:Name="NavApps">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                        <Button x:Name="ProgramsButton" DockPanel.Dock="Left" Margin="0,0,8,0"/>
+                        <Button x:Name="StartupButton" DockPanel.Dock="Left" Margin="0,0,12,0"/>
+                        <Button x:Name="AppsButton" DockPanel.Dock="Right"/>
+                        <TextBox x:Name="SearchBox" VerticalContentAlignment="Center" Padding="8,4" Background="#181C26" Foreground="#F3F4F6" BorderBrush="#374151" CaretBrush="#F3F4F6"/>
+                    </DockPanel>
+                    <TextBlock x:Name="AppsInfo" DockPanel.Dock="Top" Foreground="#9CA3AF" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                    <ListBox x:Name="AppsList" Background="Transparent" BorderThickness="0" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+                </DockPanel>
+            </TabItem>
             <TabItem x:Name="NavDisk">
                 <Grid>
                     <Grid.RowDefinitions>
@@ -160,6 +170,7 @@
                     </Grid.RowDefinitions>
                     <DockPanel Grid.Row="0" Margin="0,0,0,8">
                         <Button x:Name="ScanButton" DockPanel.Dock="Left" Margin="0,0,8,0" Background="#2563EB" FontWeight="Bold"/>
+                        <Button x:Name="DuplicateButton" DockPanel.Dock="Left" Margin="0,0,8,0"/>
                         <Button x:Name="UpButton" DockPanel.Dock="Left" Margin="0,0,8,0" IsEnabled="False"/>
                         <Button x:Name="OpenButton" DockPanel.Dock="Right" IsEnabled="False"/>
                         <TextBlock x:Name="PathText" VerticalAlignment="Center" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
@@ -176,6 +187,9 @@
                         <Border Grid.Column="1" Style="{StaticResource Tile}" Padding="8">
                             <Canvas x:Name="MapCanvas" ClipToBounds="True"/>
                         </Border>
+                        <ScrollViewer x:Name="DuplicateView" Grid.ColumnSpan="2" Background="#0F1117" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                            <StackPanel x:Name="DuplicatePanel" Margin="0,0,8,0"/>
+                        </ScrollViewer>
                     </Grid>
                 </Grid>
             </TabItem>

@@ -5,7 +5,7 @@
     [xml]$xaml = Get-Content -LiteralPath (Join-Path $Root 'src\UI\MainWindow.xaml') -Raw -Encoding UTF8
     $window = [Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $xaml))
     $ui = @{}
-    foreach ($name in 'ElevateButton', 'SubtitleText', 'TaskPanel', 'LogBox', 'StatusText', 'Progress', 'PreviewCheck', 'AppsButton', 'ReportButton', 'CancelButton', 'RunButton', 'HeroImage', 'StartupButton', 'Tabs', 'NavHome', 'NavDisk', 'NavHistory', 'NavTasks', 'AnalyzeButton', 'HomeStatus', 'RecoPanel', 'ScanButton', 'UpButton', 'OpenButton', 'PathText', 'DiskInfo', 'ItemList', 'MapCanvas', 'ReportsButton', 'SystemRestoreButton', 'HistoryNote', 'HistoryPanel', 'DiskTitle', 'DiskValue', 'DiskBar', 'MemoryTitle', 'MemoryValue', 'MemoryBar', 'UptimeTitle', 'UptimeValue', 'CountText', 'ProfilePanel', 'ProfileTitle') {
+    foreach ($name in 'ElevateButton', 'SubtitleText', 'TaskPanel', 'LogBox', 'StatusText', 'Progress', 'PreviewCheck', 'AppsButton', 'ReportButton', 'CancelButton', 'RunButton', 'HeroImage', 'StartupButton', 'Tabs', 'NavHome', 'NavApps', 'ProgramsButton', 'SearchBox', 'AppsInfo', 'AppsList', 'DuplicateButton', 'DuplicateView', 'DuplicatePanel', 'NavDisk', 'NavHistory', 'NavTasks', 'AnalyzeButton', 'HomeStatus', 'RecoPanel', 'ScanButton', 'UpButton', 'OpenButton', 'PathText', 'DiskInfo', 'ItemList', 'MapCanvas', 'ReportsButton', 'SystemRestoreButton', 'HistoryNote', 'HistoryPanel', 'DiskTitle', 'DiskValue', 'DiskBar', 'MemoryTitle', 'MemoryValue', 'MemoryBar', 'UptimeTitle', 'UptimeValue', 'CountText', 'ProfilePanel', 'ProfileTitle') {
         $ui[$name] = $window.FindName($name)
     }
     $icon = Join-Path $Root 'assets\wincare.ico'
@@ -28,7 +28,6 @@
     $ui.ElevateButton.Content = Get-WpcString 'ui.elevate'
     $ui.ElevateButton.Visibility = if ($isAdmin) { 'Collapsed' } else { 'Visible' }
     $ui.PreviewCheck.Content = Get-WpcString 'ui.preview'
-    $ui.AppsButton.Content = Get-WpcString 'ui.apps'
     $ui.ReportButton.Content = Get-WpcString 'ui.report'
     $ui.CancelButton.Content = Get-WpcString 'ui.cancel'
     $ui.RunButton.Content = Get-WpcString 'ui.run'
@@ -121,8 +120,7 @@
         catch { Write-Verbose "Tiles unavailable: $_" }
     }
     & $refreshTiles
-    $ui.StartupButton.Content = Get-WpcString 'ui.startup'
-    foreach ($nav in 'home', 'disk', 'history', 'tasks') {
+    foreach ($nav in 'home', 'apps', 'disk', 'history', 'tasks') {
         $item = $ui["Nav$nav"]
         $item.Header = Get-WpcString "ui.nav.$nav"
         [Windows.Automation.AutomationProperties]::SetName($item, $item.Header)
@@ -144,6 +142,10 @@
         $ui.ScanButton.IsEnabled = -not $Busy
         $ui.RecoPanel.IsEnabled = -not $Busy
         $ui.HistoryPanel.IsEnabled = -not $Busy
+        $ui.DuplicateButton.IsEnabled = -not $Busy
+        $ui.DuplicatePanel.IsEnabled = -not $Busy
+        $ui.ItemList.IsEnabled = -not $Busy
+        $ui.AppsList.IsEnabled = -not $Busy
     }
 
     $drain = {
@@ -255,6 +257,7 @@
 
     . (Join-Path $Root 'src\UI\UiHelpers.ps1')
     . (Join-Path $Root 'src\UI\HomeView.ps1')
+    . (Join-Path $Root 'src\UI\AppsView.ps1')
     . (Join-Path $Root 'src\UI\DiskView.ps1')
     . (Join-Path $Root 'src\UI\HistoryView.ps1')
 
@@ -264,8 +267,6 @@
             $ui.StatusText.Text = Get-WpcString 'ui.cancelling'
         })
     $ui.ReportButton.Add_Click({ Start-Process -FilePath explorer.exe -ArgumentList "`"$($state.Report)`"" })
-    $ui.AppsButton.Add_Click({ Start-Process 'ms-settings:appsfeatures' })
-    $ui.StartupButton.Add_Click({ Start-Process 'ms-settings:startupapps' })
     $ui.ElevateButton.Add_Click({ & $elevate })
     $window.Add_Closing({
             param($window, $closing)

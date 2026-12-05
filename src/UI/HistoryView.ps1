@@ -45,7 +45,7 @@ $showHistory = {
             [void]$row.Children.Add($free)
             if ($isAdmin) { $children += New-WpcText (Get-WpcString 'history.noAdmin') 12 '#FBBF24' }
         }
-        elseif (-not $entry.Preview) { $children += New-WpcText (Get-WpcString 'history.notReversible') 12 '#9CA3AF' }
+        elseif (-not $entry.Preview -and $entry.Report) { $children += New-WpcText (Get-WpcString 'history.notReversible') 12 '#9CA3AF' }
         if ($entry.Report -and (Test-Path -LiteralPath $entry.Report)) {
             $report = New-WpcButton (Get-WpcString 'history.report') $entry.Report
             $report.Add_Click({ param($source) Start-Process -FilePath explorer.exe -ArgumentList "`"$($source.Tag)`"" })
@@ -63,4 +63,7 @@ $ui.ReportsButton.Add_Click({
         Start-Process -FilePath explorer.exe -ArgumentList "`"$folder`""
     })
 $ui.SystemRestoreButton.Add_Click({ Start-Process (Join-Path $env:SystemRoot 'System32\rstrui.exe') })
-$ui.Tabs.Add_SelectionChanged({ if ($ui.Tabs.SelectedItem -eq $ui.NavHistory) { & $showHistory } })
+$ui.Tabs.Add_SelectionChanged({
+        param($source, $change)
+        if ($change.OriginalSource -eq $ui.Tabs -and $ui.Tabs.SelectedItem -eq $ui.NavHistory) { & $showHistory }
+    })

@@ -12,7 +12,11 @@ Maintenance Windows prudente et transparente, en PowerShell (français / anglais
 
 **Accueil** : « Analyser mon PC » ne modifie rien et propose au plus cinq actions, avec gain et risque. Les contrôles impossibles sont listés comme non vérifiés.
 
-**Disque** : exploration visuelle des dossiers, en lecture seule.
+**Nettoyage groupé** : depuis l'accueil, cochez les nettoyages à appliquer ensemble. Seuls les temporaires et le cache des navigateurs sont cochés d'office.
+
+**Applications** : programmes classés par taille, avec lancement de leur désinstalleur (les restes ne sont pas recherchés) ; programmes au démarrage activables et désactivables, comme dans le Gestionnaire des tâches (hors tâches planifiées et applications du Store).
+
+**Disque** : exploration visuelle et recherche de doublons. La seule modification possible est la mise à la corbeille, demandée élément par élément, limitée à vos fichiers personnels ; la dernière copie d'un doublon est refusée.
 
 **Historique** : les fichiers temporaires nettoyés **sans droits administrateur** sont mis de côté et restaurables 7 jours. Ils occupent encore la place jusqu'à « Libérer l'espace maintenant » ou la purge au premier démarrage après ce délai. Avec les droits administrateur, et pour les autres actions, rien n'est annulable depuis WinProCare. La restauration est refusée en mode administrateur, pour éviter qu'un autre programme détourne les fichiers mis de côté.
 

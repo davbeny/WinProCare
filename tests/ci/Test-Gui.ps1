@@ -84,7 +84,7 @@ try {
     foreach ($field in 'DiskValue', 'MemoryValue', 'UptimeValue') { Write-Host "${field}: $(Get-Text $field)" }
     $texts = $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Text)))
     foreach ($text in $texts) { Write-Host "  | $($text.Current.Name)" }
-    if ((Get-Text 'HomeStatus') -notmatch '\d+ contr') { throw 'The analysis did not finish.' }
+    if ((Get-Text 'HomeStatus') -notmatch '\d+ (contr|of)') { throw 'The analysis did not finish.' }
 
     if ($Target -eq 'script') {
         Write-Host '## Tools'
@@ -101,6 +101,29 @@ try {
         Select-Tab 'NavHistory'
         Save-Screen "gui-$Target-history"
         if (-not (Find-Element $window ([System.Windows.Automation.AutomationElement]::NameProperty) 'Rapport' 10)) { throw 'No history entry.' }
+
+        Write-Host '## Applications'
+        Select-Tab 'NavApps'
+        Save-Screen "gui-$Target-programs"
+        Write-Host "AppsInfo: $(Get-Text 'AppsInfo')"
+        Invoke-Button 'StartupButton'
+        Start-Sleep -Seconds 2
+        Save-Screen "gui-$Target-startup"
+        Write-Host "AppsInfo: $(Get-Text 'AppsInfo')"
+
+        Write-Host '## Duplicates'
+        # Two identical files in Documents must be reported.
+        $documents = [Environment]::GetFolderPath('MyDocuments')
+        $bytes = New-Object byte[] (3MB); (New-Object Random 5).NextBytes($bytes)
+        [IO.File]::WriteAllBytes((Join-Path $documents 'wpc-one.bin'), $bytes)
+        [IO.File]::WriteAllBytes((Join-Path $documents 'wpc-two.bin'), $bytes)
+        Select-Tab 'NavDisk'
+        Invoke-Button 'DuplicateButton'
+        Wait-Idle 'DuplicateButton' 300
+        Start-Sleep -Seconds 2
+        Save-Screen "gui-$Target-duplicates"
+        Write-Host "StatusText: $(Get-Text 'StatusText')"
+        if ((Get-Text 'StatusText') -notmatch '^[1-9]\d* groupe') { throw 'The duplicate pair was not reported.' }
 
         Write-Host '## Disk'
         Select-Tab 'NavDisk'

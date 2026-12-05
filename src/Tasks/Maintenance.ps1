@@ -53,16 +53,10 @@ function Invoke-WpcServices {
 # Lists installed programs from the registry. Win32_Product is avoided: querying it triggers MSI repairs.
 function Invoke-WpcPrograms {
     param([switch]$Preview)
-    $keys = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*',
-        'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*',
-        'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
-    $programs = @(Get-ItemProperty -Path $keys -ErrorAction SilentlyContinue |
-            Where-Object { $_.DisplayName -and $_.SystemComponent -ne 1 -and -not $_.ParentKeyName } |
-            Sort-Object DisplayName, DisplayVersion -Unique |
-            Sort-Object { [long]$_.EstimatedSize } -Descending)
+    $programs = @(Get-WpcInstalledProgram)
     $details = @($programs | ForEach-Object {
-            $size = if ($_.EstimatedSize) { Format-WpcSize ([double]$_.EstimatedSize * 1KB) } else { '?' }
-            '{0,10}  {1} {2}' -f $size, $_.DisplayName, $_.DisplayVersion
+            $size = if ($_.SizeBytes) { Format-WpcSize $_.SizeBytes } else { '?' }
+            '{0,10}  {1} {2}' -f $size, $_.Name, $_.Version
         })
     return New-WpcResult Success (Get-WpcString 'programs.summary' @($programs.Count)) $details
 }

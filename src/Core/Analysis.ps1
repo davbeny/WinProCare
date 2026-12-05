@@ -70,9 +70,12 @@ function Get-WpcPendingUpdateCount {
 }
 
 function New-WpcRecommendation {
-    param([string]$Id, [int]$Severity, [object[]]$Values, [long]$Gain = 0, [string]$Action = 'None', [string[]]$TaskId = @(), [string]$Uri = '')
+    param([string]$Id, [int]$Severity, [object[]]$Values, [long]$Gain = 0, [string]$Action = 'None', [string[]]$TaskId = @(), [string]$Uri = '',
+        [switch]$Cleanup, [switch]$Selected)
     [pscustomobject]@{
         Id = $Id; Severity = $Severity; Gain = $Gain; Action = $Action; TaskId = @($TaskId); Uri = $Uri
+        # Cleanup entries can be applied together. Only low-risk ones are ticked in advance.
+        Cleanup = [bool]$Cleanup; Selected = [bool]$Selected
         Title = Get-WpcString "reco.$Id.title" $Values
         Why = Get-WpcString "reco.$Id.why" $Values
         Risk = Get-WpcString "reco.$Id.risk"
@@ -94,11 +97,11 @@ function ConvertTo-WpcRecommendation {
     if ($Facts['updates'] -gt 0) { $list += New-WpcRecommendation 'updates' 3 @($Facts.updates) -Action 'Tasks' -TaskId 'SecurityUpdates' }
     if ($Facts.ContainsKey('defender') -and $Facts.defender -eq $false) { $list += New-WpcRecommendation 'defender' 2 @() -Action 'Uri' -Uri 'windowsdefender:' }
     if ($Facts['reboot']) { $list += New-WpcRecommendation 'reboot' 2 @() }
-    if ($Facts['temp'] -ge 200MB) { $list += New-WpcRecommendation 'temp' 2 @((Format-WpcSize $Facts.temp)) -Gain $Facts.temp -Action 'Tasks' -TaskId 'CleanTemp' }
-    if ($Facts['browser'] -ge 500MB) { $list += New-WpcRecommendation 'browser' 1 @((Format-WpcSize $Facts.browser)) -Gain $Facts.browser -Action 'Tasks' -TaskId 'BrowserCache' }
-    if ($Facts['bin'] -and $Facts.bin.Bytes -ge 200MB) { $list += New-WpcRecommendation 'bin' 1 @($Facts.bin.Count, (Format-WpcSize $Facts.bin.Bytes)) -Gain $Facts.bin.Bytes -Action 'Tasks' -TaskId 'RecycleBin' }
-    if ($Facts['reports'] -ge 100MB) { $list += New-WpcRecommendation 'reports' 1 @((Format-WpcSize $Facts.reports)) -Gain $Facts.reports -Action 'Tasks' -TaskId 'ErrorReports' }
-    if ($Facts['startup'] -ge 10) { $list += New-WpcRecommendation 'startup' 1 @($Facts.startup) -Action 'Uri' -Uri 'ms-settings:startupapps' }
+    if ($Facts['temp'] -ge 200MB) { $list += New-WpcRecommendation 'temp' 2 @((Format-WpcSize $Facts.temp)) -Gain $Facts.temp -Action 'Tasks' -TaskId 'CleanTemp' -Cleanup -Selected }
+    if ($Facts['browser'] -ge 500MB) { $list += New-WpcRecommendation 'browser' 1 @((Format-WpcSize $Facts.browser)) -Gain $Facts.browser -Action 'Tasks' -TaskId 'BrowserCache' -Cleanup -Selected }
+    if ($Facts['bin'] -and $Facts.bin.Bytes -ge 200MB) { $list += New-WpcRecommendation 'bin' 1 @($Facts.bin.Count, (Format-WpcSize $Facts.bin.Bytes)) -Gain $Facts.bin.Bytes -Action 'Tasks' -TaskId 'RecycleBin' -Cleanup }
+    if ($Facts['reports'] -ge 100MB) { $list += New-WpcRecommendation 'reports' 1 @((Format-WpcSize $Facts.reports)) -Gain $Facts.reports -Action 'Tasks' -TaskId 'ErrorReports' -Cleanup }
+    if ($Facts['startup'] -ge 10) { $list += New-WpcRecommendation 'startup' 1 @($Facts.startup) -Action 'Startup' }
     $list | Sort-Object @{ Expression = 'Severity'; Descending = $true }, @{ Expression = 'Gain'; Descending = $true }
 }
 

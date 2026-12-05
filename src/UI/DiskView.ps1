@@ -71,7 +71,7 @@ $showFolder = {
         $bar.BorderThickness = 0
         $bar.Foreground = if ($item.IsFolder) { '#3B82F6' } else { '#9CA3AF' }
         $stack = New-Object Windows.Controls.StackPanel
-        $stack.Width = 360
+        $stack.Width = 310
         [void]$stack.Children.Add($head)
         [void]$stack.Children.Add($bar)
         $button = New-WpcButton '' $item '#181C26'
@@ -80,12 +80,37 @@ $showFolder = {
         $button.Padding = '10,8'
         [Windows.Automation.AutomationProperties]::SetName($button, $name)
         $button.Add_Click({ param($source) if ($source.Tag.IsFolder) { & $showFolder $source.Tag.Node } })
-        [void]$ui.ItemList.Children.Add($button)
+        $line = New-Object Windows.Controls.DockPanel
+        if (-not $item.IsRest -and (Test-WpcRecyclable -Path $item.Path)) {
+            $trash = New-WpcButton ([string][char]0x2715) $item
+            $trash.ToolTip = Get-WpcString 'ui.disk.trash'
+            [Windows.Automation.AutomationProperties]::SetName($trash, "$(Get-WpcString 'ui.disk.trash') $name")
+            $trash.Margin = '6,0,0,6'
+            $trash.Padding = '10,4'
+            $trash.Add_Click({
+                    param($source)
+                    $item = $source.Tag
+                    $text = Get-WpcString 'ui.disk.confirm' @($item.Path, (Format-WpcSize $item.Bytes))
+                    if ([Windows.MessageBox]::Show($window, $text, 'WinProCare', 'YesNo', 'Warning') -ne 'Yes') { return }
+                    try {
+                        Move-WpcToRecycleBin -Path $item.Path
+                        [WinProCare.DiskScanner]::Forget($disk.Node, $item)
+                        & $showFolder $disk.Node
+                        $ui.StatusText.Text = Get-WpcString 'bin.moved' @($item.Path)
+                    }
+                    catch { $ui.StatusText.Text = $_.Exception.Message }
+                })
+            [Windows.Controls.DockPanel]::SetDock($trash, 'Right')
+            [void]$line.Children.Add($trash)
+        }
+        [void]$line.Children.Add($button)
+        [void]$ui.ItemList.Children.Add($line)
     }
     & $drawMap
 }
 
 $startScan = {
+    $ui.DuplicateView.Visibility = 'Collapsed'
     $ui.ItemList.Children.Clear()
     $ui.MapCanvas.Children.Clear()
     $ui.UpButton.IsEnabled = $false
@@ -103,6 +128,53 @@ $startScan = {
     }
     $ui.Progress.IsIndeterminate = $true
 }
+
+$showDuplicates = {
+    param($found)
+    $ui.DuplicatePanel.Children.Clear()
+    $wasted = ($found.Groups | Measure-Object Wasted -Sum).Sum
+    $text = Get-WpcString 'dup.summary' @($found.Groups.Count, (Format-WpcSize ([double]$wasted)), $found.Unreadable)
+    if ($found.Cancelled) { $text = Get-WpcString 'run.cancelled' }
+    $ui.StatusText.Text = $text
+    $ui.DiskInfo.Text = "$text $(Get-WpcString 'dup.note')"
+    foreach ($group in ($found.Groups | Select-Object -First 100)) {
+        $children = @(New-WpcText (Get-WpcString 'dup.group' @($group.Paths.Count, (Format-WpcSize $group.Bytes))) 14 '#F9FAFB' 'SemiBold')
+        foreach ($path in $group.Paths) {
+            $row = New-Object Windows.Controls.DockPanel
+            $row.Margin = '0,6,0,0'
+            if (Test-WpcRecyclable -Path $path) {
+                $trash = New-WpcButton (Get-WpcString 'ui.disk.trash') @{ Path = $path; Group = $group.Paths }
+                $trash.Padding = '10,4'
+                $trash.Add_Click({
+                        param($source)
+                        $copy = $source.Tag
+                        if ([Windows.MessageBox]::Show($window, (Get-WpcString 'dup.confirm' @($copy.Path)), 'WinProCare', 'YesNo', 'Warning') -ne 'Yes') { return }
+                        try {
+                            Remove-WpcDuplicateCopy -Path $copy.Path -Group $copy.Group
+                            $source.IsEnabled = $false
+                            $ui.StatusText.Text = Get-WpcString 'bin.moved' @($copy.Path)
+                        }
+                        catch { $ui.StatusText.Text = $_.Exception.Message }
+                    })
+                [Windows.Controls.DockPanel]::SetDock($trash, 'Right')
+                [void]$row.Children.Add($trash)
+            }
+            $label = New-WpcText $path 12 '#D1D5DB'
+            $label.VerticalAlignment = 'Center'
+            [void]$row.Children.Add($label)
+            $children += $row
+        }
+        [void]$ui.DuplicatePanel.Children.Add((New-WpcCard $children '#7C3AED'))
+    }
+}
+
+$ui.DuplicateButton.Content = Get-WpcString 'ui.disk.duplicates'
+$ui.DuplicateButton.Add_Click({
+        $ui.DuplicatePanel.Children.Clear()
+        $ui.DuplicateView.Visibility = 'Visible'
+        $body = 'param($a, $queue, $cancel) Find-WpcDuplicate -Queue $queue -Cancel $cancel'
+        & $startWork $body @{} { param($found) & $showDuplicates $found }
+    })
 
 $ui.ScanButton.Add_Click({ & $startScan })
 $ui.UpButton.Add_Click({ if ($disk.Node.Parent) { & $showFolder $disk.Node.Parent } })

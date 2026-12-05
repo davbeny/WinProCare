@@ -252,6 +252,19 @@ namespace WinProCare
             finally { FindClose(handle); }
         }
 
+        // Takes a removed entry out of the tree and updates the totals of its parents.
+        public static void Forget(DirNode folder, DiskItem item)
+        {
+            if (item.IsRest) return;
+            if (item.IsFolder) folder.Children.Remove(item.Node);
+            else folder.Largest.RemoveAll(delegate (SizedPath file) { return file.Path == item.Path; });
+            for (DirNode node = folder; node != null; node = node.Parent)
+            {
+                node.Bytes -= item.Bytes;
+                node.Files -= item.Files;
+            }
+        }
+
         // Direct content of a folder, biggest first. Small files are grouped in one "rest" entry.
         public static DiskItem[] GetItems(DirNode node)
         {
