@@ -20,13 +20,9 @@
 }
 
 # Read-only, single pass over the system drive. Nothing is ever deleted from here.
-# The walk is compiled C#: the same loop in PowerShell took 11 minutes on a test machine.
 function Invoke-WpcDiskUsage {
     param([switch]$Preview, [string]$Root = "$env:SystemDrive\", [int]$Top = 15)
-    if (-not ('WinProCare.DiskScanner' -as [type])) {
-        Add-Type -Path (Join-Path (Split-Path $PSScriptRoot -Parent) 'DiskScanner.cs')
-    }
-    $scan = [WinProCare.DiskScanner]::Scan($Root, $Top, $script:Cancel)
+    $scan = Invoke-WpcDiskScan -Root $Root -Top $Top -Cancel $script:Cancel
     if ($scan.Cancelled) { return New-WpcResult Skipped (Get-WpcString 'run.cancelled') }
     $details = @(Get-WpcString 'disk.folders')
     $details += @($scan.Folders | ForEach-Object { '{0,10}  {1}' -f (Format-WpcSize $_.Bytes), $_.Path })

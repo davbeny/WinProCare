@@ -116,3 +116,148 @@ Describe 'Report' {
         Get-Content $path -Raw | Should -Not -Match '<script>'
     }
 }
+
+Describe 'Recommendations' {
+    BeforeAll { Set-WpcLanguage -Language en }
+    It 'says nothing about facts it does not have' {
+        @(ConvertTo-WpcRecommendation -Facts @{}).Count | Should -Be 0
+    }
+    It 'ignores healthy values' {
+        $facts = @{ disks = ''; space = @{ Free = 50GB; Total = 100GB }; reboot = $false; defender = $true; temp = 1MB; browser = 1MB; bin = @{ Count = 0; Bytes = 0 }; startup = 3; updates = 0; reports = 0 }
+        @(ConvertTo-WpcRecommendation -Facts $facts).Count | Should -Be 0
+    }
+    It 'sorts by severity, then by benefit' {
+        $facts = @{ disks = 'Disk A'; space = @{ Free = 5GB; Total = 100GB }; reboot = $true; defender = $false; temp = 1GB; browser = 2GB; bin = @{ Count = 2; Bytes = 3GB }; startup = 20; updates = 2; reports = 200MB }
+        $all = @(ConvertTo-WpcRecommendation -Facts $facts)
+        $all.Count | Should -Be 10
+        $all[0].Severity | Should -Be 3
+        $all[-1].Severity | Should -Be 1
+        ($all | Where-Object Severity -eq 1)[0].Id | Should -Be 'bin'
+        foreach ($item in $all) {
+            foreach ($text in $item.Title, $item.Why, $item.Risk) { $text | Should -Not -Match '^reco\.|\{\d' }
+        }
+    }
+    It 'only references existing tasks' {
+        $facts = @{ temp = 1GB; browser = 2GB; bin = @{ Count = 2; Bytes = 3GB }; updates = 2; reports = 200MB }
+        $ids = (Get-WpcTaskCatalog).Id
+        foreach ($id in (ConvertTo-WpcRecommendation -Facts $facts).TaskId) { $ids | Should -Contain $id }
+    }
+    It 'keeps five and lists failed checks as not verified' {
+        $checks = [ordered]@{ disks = { 'Disk A' }; reboot = { $true }; updates = { 1 }; temp = { 1GB }; browser = { 1GB }; startup = { 30 }; space = { throw 'nope' } }
+        $analysis = Invoke-WpcAnalysis -Checks $checks
+        $analysis.Recommendations.Count | Should -Be 5
+        $analysis.Others | Should -Be 1
+        $analysis.Checked | Should -Be 6
+        $analysis.Unavailable.Count | Should -Be 1
+    }
+}
+
+Describe 'Treemap' {
+    It 'fills the area without leaving it' {
+        $rects = @(Get-WpcTreemap -Value 60, 30, 20, 10, 5, 1, 0 -Width 600 -Height 400)
+        $rects.Count | Should -Be 6
+        ($rects | ForEach-Object { $_.Width * $_.Height } | Measure-Object -Sum).Sum | Should -BeGreaterThan 239999
+        foreach ($r in $rects) {
+            ($r.X + $r.Width) | Should -BeLessOrEqual 600.01
+            ($r.Y + $r.Height) | Should -BeLessOrEqual 400.01
+        }
+    }
+    It 'returns nothing for an empty folder' {
+        @(Get-WpcTreemap -Value 0 -Width 600 -Height 400).Count | Should -Be 0
+    }
+}
+
+Describe 'Disk explorer' {
+    It 'builds a tree whose entries add up' {
+        $root = Join-Path $TestDrive 'tree'
+        New-Item (Join-Path $root 'big\sub') -ItemType Directory -Force | Out-Null
+        [IO.File]::WriteAllBytes((Join-Path $root 'big\sub\large.bin'), (New-Object byte[] (3MB)))
+        [IO.File]::WriteAllBytes((Join-Path $root 'small.txt'), (New-Object byte[] 10))
+        $scan = Invoke-WpcDiskScan -Root $root
+        $scan.Root.Bytes | Should -Be (3MB + 10)
+        $items = [WinProCare.DiskScanner]::GetItems($scan.Root)
+        $items[0].Name | Should -Be 'big'
+        $items[0].IsFolder | Should -BeTrue
+        $items[1].IsRest | Should -BeTrue
+        $sub = [WinProCare.DiskScanner]::GetItems($items[0].Node)[0]
+        [WinProCare.DiskScanner]::GetItems($sub.Node)[0].Name | Should -Be 'large.bin'
+        $sub.Path | Should -Be (Join-Path ([IO.Path]::GetFullPath($root)) 'big\sub')
+    }
+    It 'reads paths longer than 260 characters' {
+        $root = Join-Path $TestDrive 'long'
+        $deep = [IO.Path]::GetFullPath($root)
+        foreach ($i in 1..6) { $deep = Join-Path $deep ('d' * 50) }
+        [void][IO.Directory]::CreateDirectory("\\?\$deep")
+        [IO.File]::WriteAllBytes("\\?\$deep\f.bin", (New-Object byte[] 100))
+        $scan = Invoke-WpcDiskScan -Root $root
+        $scan.Root.Bytes | Should -Be 100
+        $scan.Inaccessible | Should -Be 0
+        [IO.Directory]::Delete("\\?\$([IO.Path]::GetFullPath($root))", $true)
+    }
+}
+
+Describe 'Reversible cleanup' {
+    BeforeAll {
+        Set-WpcLanguage -Language en
+        Mock Test-WpcAdmin -ModuleName WinProCare { $false }
+        function New-OldFile($path) {
+            $file = New-Item $path -ItemType File -Force -Value 'content'
+            $file.CreationTime = (Get-Date).AddDays(-3); $file.LastWriteTime = (Get-Date).AddDays(-3)
+            $file.FullName
+        }
+    }
+    It 'sets files aside, records the run and restores them' {
+        $base = Join-Path $TestDrive 'flow'
+        $temp = Join-Path $base 'Temp'
+        $data = Join-Path $base 'data'
+        $old = New-OldFile (Join-Path $temp 'deep\old.tmp')
+        $saved = $env:TEMP
+        try {
+            $env:TEMP = $temp
+            $run = Invoke-WpcRun -TaskId CleanTemp -DataDirectory $data -ReportDirectory (Join-Path $base 'r')
+            $old | Should -Not -Exist
+            $entry = @(Get-WpcHistory -DataDirectory $data)[0]
+            $entry.Id | Should -Be $run.Id
+            $entry.RestorableFiles | Should -Be 1
+            $outcome = Restore-WpcQuarantine -Id $run.Id -DataDirectory $data
+        }
+        finally { $env:TEMP = $saved }
+        $outcome.Restored | Should -Be 1
+        Get-Content $old -Raw | Should -Be 'content'
+        @(Get-WpcHistory -DataDirectory $data)[0].RestorableFiles | Should -Be 0
+    }
+    It 'never overwrites and never restores outside the allowed folder' {
+        $base = Join-Path $TestDrive 'guard'
+        $data = Join-Path $base 'data'
+        $id = '20260101_000000_000'
+        $folder = Join-Path $data "Quarantine\$id"
+        $a = New-OldFile (Join-Path $base 'Temp\a.tmp')
+        Remove-WpcOldFiles -Root (Join-Path $base 'Temp') -Quarantine $folder | Out-Null
+        Set-Content $a 'newer'
+        $name = 'a' * 32
+        Set-Content (Join-Path $folder "files\$name") 'evil'
+        $outside = Join-Path $base 'Temp\..\outside.txt'
+        Add-Content (Join-Path $folder 'manifest.jsonl') (@{ f = $name; p = $outside } | ConvertTo-Json -Compress)
+        $outcome = Restore-WpcQuarantine -Id $id -DataDirectory $data -AllowedRoot (Join-Path $base 'Temp')
+        $outcome.Restored | Should -Be 0
+        $outcome.Kept | Should -Be 2
+        Get-Content $a | Should -Be 'newer'
+        Join-Path $base 'outside.txt' | Should -Not -Exist
+    }
+    It 'purges only after seven days' {
+        $data = Join-Path $TestDrive 'purge'
+        $folder = Join-Path $data 'Quarantine\20260101_000000_000\files'
+        New-Item (Join-Path $folder 'x') -ItemType File -Force | Out-Null
+        Clear-WpcExpiredQuarantine -DataDirectory $data -Now ([datetime]'2026-01-05')
+        $folder | Should -Exist
+        Clear-WpcExpiredQuarantine -DataDirectory $data -Now ([datetime]'2026-01-10')
+        $folder | Should -Not -Exist
+    }
+    It 'rejects a forged run identifier' {
+        { Remove-WpcQuarantine -Id '..\..' -DataDirectory $TestDrive } | Should -Throw
+    }
+    It 'refuses to restore with administrator rights' {
+        Mock Test-WpcAdmin -ModuleName WinProCare { $true }
+        { Restore-WpcQuarantine -Id '20260101_000000_000' -DataDirectory $TestDrive } | Should -Throw
+    }
+}

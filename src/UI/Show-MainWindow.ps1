@@ -5,7 +5,7 @@
     [xml]$xaml = Get-Content -LiteralPath (Join-Path $Root 'src\UI\MainWindow.xaml') -Raw -Encoding UTF8
     $window = [Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $xaml))
     $ui = @{}
-    foreach ($name in 'ElevateButton', 'SubtitleText', 'TaskPanel', 'LogBox', 'StatusText', 'Progress', 'PreviewCheck', 'AppsButton', 'ReportButton', 'CancelButton', 'RunButton', 'HeroImage', 'StartupButton', 'HistoryButton', 'DiskTitle', 'DiskValue', 'DiskBar', 'MemoryTitle', 'MemoryValue', 'MemoryBar', 'UptimeTitle', 'UptimeValue', 'CountText', 'ProfilePanel', 'ProfileTitle') {
+    foreach ($name in 'ElevateButton', 'SubtitleText', 'TaskPanel', 'LogBox', 'StatusText', 'Progress', 'PreviewCheck', 'AppsButton', 'ReportButton', 'CancelButton', 'RunButton', 'HeroImage', 'StartupButton', 'Tabs', 'NavHome', 'NavDisk', 'NavHistory', 'NavTasks', 'AnalyzeButton', 'HomeStatus', 'RecoPanel', 'ScanButton', 'UpButton', 'OpenButton', 'PathText', 'DiskInfo', 'ItemList', 'MapCanvas', 'ReportsButton', 'SystemRestoreButton', 'HistoryNote', 'HistoryPanel', 'DiskTitle', 'DiskValue', 'DiskBar', 'MemoryTitle', 'MemoryValue', 'MemoryBar', 'UptimeTitle', 'UptimeValue', 'CountText', 'ProfilePanel', 'ProfileTitle') {
         $ui[$name] = $window.FindName($name)
     }
     $icon = Join-Path $Root 'assets\wincare.ico'
@@ -20,6 +20,7 @@
         $decoder.Frames | Sort-Object PixelWidth -Descending | Select-Object -First 1
     }
     $ui.HeroImage.Source = & $loadImage 'hero2.png'
+    $ui.HeroImage.Opacity = 0.9
     $categoryIcons = @{ Diagnostic = 'wincare.ico'; Security = 'shield.ico'; Performance = 'perf.ico'; Maintenance = 'handy.ico'; Cleanup = 'cleani.ico' }
 
     $isAdmin = Test-WpcAdmin
@@ -121,9 +122,13 @@
     }
     & $refreshTiles
     $ui.StartupButton.Content = Get-WpcString 'ui.startup'
-    $ui.HistoryButton.Content = Get-WpcString 'ui.reports'
+    foreach ($nav in 'home', 'disk', 'history', 'tasks') {
+        $item = $ui["Nav$nav"]
+        $item.Header = Get-WpcString "ui.nav.$nav"
+        [Windows.Automation.AutomationProperties]::SetName($item, $item.Header)
+    }
 
-    $state = @{ Worker = $null; Handle = $null; Report = $null; Queue = $null; Cancel = $null }
+    $state = @{ Worker = $null; Handle = $null; Report = $null; Queue = $null; Cancel = $null; OnDone = $null }
     $timer = New-Object Windows.Threading.DispatcherTimer
     $timer.Interval = [TimeSpan]::FromMilliseconds(200)
 
@@ -135,6 +140,10 @@
         $ui.PreviewCheck.IsEnabled = -not $Busy
         $ui.ElevateButton.IsEnabled = -not $Busy
         $ui.ProfilePanel.IsEnabled = -not $Busy
+        $ui.AnalyzeButton.IsEnabled = -not $Busy
+        $ui.ScanButton.IsEnabled = -not $Busy
+        $ui.RecoPanel.IsEnabled = -not $Busy
+        $ui.HistoryPanel.IsEnabled = -not $Busy
     }
 
     $drain = {
@@ -153,19 +162,18 @@
 
     $timer.Add_Tick({
             & $drain
+            if ($state.Cancel.ContainsKey('Files')) { $ui.StatusText.Text = Get-WpcString 'ui.disk.scanning' @($state.Cancel['Files']) }
             if (-not $state.Handle.IsCompleted) { return }
             $timer.Stop()
             try {
-                $run = $state.Worker.EndInvoke($state.Handle) | Select-Object -Last 1
+                $output = $state.Worker.EndInvoke($state.Handle) | Select-Object -Last 1
                 & $drain
-                $state.Report = $run.ReportPath
-                $ui.ReportButton.IsEnabled = $true
+                $ui.Progress.IsIndeterminate = $false
                 $ui.Progress.Value = 100
-                $failed = @($run.Results | Where-Object { $_.Status -eq 'Failed' }).Count
-                $warned = @($run.Results | Where-Object { @('Warning', 'Skipped') -contains $_.Status }).Count
-                $ui.StatusText.Text = Get-WpcString 'ui.finished' @($run.Results.Count, $failed, $warned)
+                & $state.OnDone $output
             }
             catch {
+                $ui.Progress.IsIndeterminate = $false
                 $ui.StatusText.Text = $_.Exception.Message
             }
             finally {
@@ -177,42 +185,78 @@
             }
         })
 
+    # Work runs in a separate runspace so the window stays responsive.
+    $startWork = {
+        param([string]$Body, [hashtable]$Arguments, [scriptblock]$OnDone)
+        $ui.Progress.Value = 0
+        $state.Queue = New-Object 'System.Collections.Concurrent.ConcurrentQueue[object]'
+        $state.Cancel = [hashtable]::Synchronized(@{ Requested = $false })
+        $state.OnDone = $OnDone
+        $runspace = [runspacefactory]::CreateRunspace()
+        $runspace.ApartmentState = 'STA'
+        $runspace.Open()
+        $worker = [powershell]::Create()
+        $worker.Runspace = $runspace
+        [void]$worker.AddScript({
+                param($ModulePath, $Language, $Body, $Arguments, $Queue, $Cancel)
+                $ErrorActionPreference = 'Stop'
+                Import-Module $ModulePath
+                Set-WpcLanguage -Language $Language
+                & ([scriptblock]::Create($Body)) $Arguments $Queue $Cancel
+            }).AddArgument((Join-Path $Root 'src\WinProCare.psm1')).AddArgument($Language).AddArgument($Body).AddArgument($Arguments).AddArgument($state.Queue).AddArgument($state.Cancel)
+        $state.Worker = $worker
+        & $setBusy $true
+        $state.Handle = $worker.BeginInvoke()
+        $timer.Start()
+    }
+
+    $runTasks = {
+        param([string[]]$Ids, [bool]$Preview, [string]$Notice)
+        if (-not $Preview) {
+            $changes = @(Get-WpcTaskCatalog | Where-Object { $Ids -contains $_.Id -and $_.ModifiesSystem } |
+                    ForEach-Object { '- ' + (Get-WpcString "task.$($_.Id).name") })
+            if ($changes.Count -gt 0) {
+                $text = (Get-WpcString 'ui.confirm') + "`n`n" + ($changes -join "`n")
+                if ($Notice) { $text += "`n`n$Notice" }
+                if ([Windows.MessageBox]::Show($window, $text, 'WinProCare', 'YesNo', 'Warning') -ne 'Yes') { return }
+            }
+        }
+        $ui.Tabs.SelectedItem = $ui.NavTasks
+        $ui.LogBox.Clear()
+        $ui.ReportButton.IsEnabled = $false
+        $body = 'param($a, $queue, $cancel) Invoke-WpcRun -TaskId $a.Ids -Preview:$a.Preview -Queue $queue -Cancel $cancel'
+        & $startWork $body @{ Ids = $Ids; Preview = $Preview } {
+            param($run)
+            $state.Report = $run.ReportPath
+            $ui.ReportButton.IsEnabled = $true
+            $failed = @($run.Results | Where-Object { $_.Status -eq 'Failed' }).Count
+            $warned = @($run.Results | Where-Object { @('Warning', 'Skipped') -contains $_.Status }).Count
+            $ui.StatusText.Text = Get-WpcString 'ui.finished' @($run.Results.Count, $failed, $warned)
+            if (@($run.Results | Where-Object { $_.Status -ne 'Preview' }).Count -gt 0 -and $ui.RecoPanel.Children.Count -gt 0) {
+                $ui.HomeStatus.Text = Get-WpcString 'ui.home.stale'
+            }
+        }
+    }
+
     $ui.RunButton.Add_Click({
             $ids = @($checks.Keys | Where-Object { $checks[$_].IsChecked })
             if ($ids.Count -eq 0) { $ui.StatusText.Text = Get-WpcString 'ui.nothing'; return }
-            $preview = [bool]$ui.PreviewCheck.IsChecked
-            if (-not $preview) {
-                $changes = @(Get-WpcTaskCatalog | Where-Object { $ids -contains $_.Id -and $_.ModifiesSystem } |
-                        ForEach-Object { '- ' + (Get-WpcString "task.$($_.Id).name") })
-                if ($changes.Count -gt 0) {
-                    $text = (Get-WpcString 'ui.confirm') + "`n`n" + ($changes -join "`n")
-                    if ([Windows.MessageBox]::Show($window, $text, 'WinProCare', 'YesNo', 'Warning') -ne 'Yes') { return }
-                }
-            }
-            $ui.HeroImage.Visibility = 'Collapsed'
-            $ui.LogBox.Clear()
-            $ui.Progress.Value = 0
-            $ui.ReportButton.IsEnabled = $false
-            $state.Queue = New-Object 'System.Collections.Concurrent.ConcurrentQueue[object]'
-            $state.Cancel = [hashtable]::Synchronized(@{ Requested = $false })
-            # Tasks run in a separate runspace so the window stays responsive.
-            $runspace = [runspacefactory]::CreateRunspace()
-            $runspace.ApartmentState = 'STA'
-            $runspace.Open()
-            $worker = [powershell]::Create()
-            $worker.Runspace = $runspace
-            [void]$worker.AddScript({
-                    param($ModulePath, $Language, $Ids, $Preview, $Queue, $Cancel)
-                    $ErrorActionPreference = 'Stop'
-                    Import-Module $ModulePath
-                    Set-WpcLanguage -Language $Language
-                    Invoke-WpcRun -TaskId $Ids -Preview:$Preview -Queue $Queue -Cancel $Cancel
-                }).AddArgument((Join-Path $Root 'src\WinProCare.psm1')).AddArgument($Language).AddArgument($ids).AddArgument($preview).AddArgument($state.Queue).AddArgument($state.Cancel)
-            $state.Worker = $worker
-            & $setBusy $true
-            $state.Handle = $worker.BeginInvoke()
-            $timer.Start()
+            & $runTasks $ids ([bool]$ui.PreviewCheck.IsChecked) ''
         })
+
+    $elevate = {
+        $exe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+        try {
+            Start-Process -FilePath $exe -Verb RunAs -ArgumentList "-NoProfile -ExecutionPolicy RemoteSigned -STA -File `"$ScriptPath`" -Language $Language"
+            $window.Close()
+        }
+        catch { $ui.StatusText.Text = Get-WpcString 'ui.elevateRefused' }
+    }
+
+    . (Join-Path $Root 'src\UI\UiHelpers.ps1')
+    . (Join-Path $Root 'src\UI\HomeView.ps1')
+    . (Join-Path $Root 'src\UI\DiskView.ps1')
+    . (Join-Path $Root 'src\UI\HistoryView.ps1')
 
     $ui.CancelButton.Add_Click({
             $state.Cancel.Requested = $true
@@ -222,19 +266,7 @@
     $ui.ReportButton.Add_Click({ Start-Process -FilePath explorer.exe -ArgumentList "`"$($state.Report)`"" })
     $ui.AppsButton.Add_Click({ Start-Process 'ms-settings:appsfeatures' })
     $ui.StartupButton.Add_Click({ Start-Process 'ms-settings:startupapps' })
-    $ui.HistoryButton.Add_Click({
-            $folder = Join-Path $env:LOCALAPPDATA 'WinProCare\Reports'
-            [void][IO.Directory]::CreateDirectory($folder)
-            Start-Process -FilePath explorer.exe -ArgumentList "`"$folder`""
-        })
-    $ui.ElevateButton.Add_Click({
-            $exe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-            try {
-                Start-Process -FilePath $exe -Verb RunAs -ArgumentList "-NoProfile -ExecutionPolicy RemoteSigned -STA -File `"$ScriptPath`" -Language $Language"
-                $window.Close()
-            }
-            catch { $ui.StatusText.Text = Get-WpcString 'ui.elevateRefused' }
-        })
+    $ui.ElevateButton.Add_Click({ & $elevate })
     $window.Add_Closing({
             param($window, $closing)
             if ($null -ne $state.Worker) {

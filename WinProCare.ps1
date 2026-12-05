@@ -5,6 +5,12 @@
     .\WinProCare.ps1
     Ouvre l'interface graphique (mode simulation coché par défaut).
 .EXAMPLE
+    .\WinProCare.ps1 -Cli -Analyze
+    Analyse le PC et affiche les recommandations, sans rien modifier.
+.EXAMPLE
+    .\WinProCare.ps1 -Cli -History
+    Liste les opérations passées. -Restore <Id> remet les fichiers mis de côté.
+.EXAMPLE
     .\WinProCare.ps1 -Cli -Task CleanTemp,BrowserCache
     Simule les tâches choisies. Ajouter -Apply pour les exécuter réellement.
 #>
@@ -13,6 +19,9 @@ param(
     [switch]$Cli,
     [string[]]$Task,
     [switch]$Apply,
+    [switch]$Analyze,
+    [switch]$History,
+    [string]$Restore,
     [ValidateSet('fr', 'en')]
     [string]$Language
 )
@@ -37,6 +46,9 @@ if ($needsRelaunch) {
     if ($Cli) { $argList += '-Cli' }
     if ($Apply) { $argList += '-Apply' }
     if ($Task) { $argList += @('-Task', ($Task -join ',')) }
+    if ($Analyze) { $argList += '-Analyze' }
+    if ($History) { $argList += '-History' }
+    if ($Restore) { $argList += @('-Restore', $Restore) }
     $child = Start-Process -FilePath $exe -ArgumentList $argList -Wait -PassThru -NoNewWindow
     exit $child.ExitCode
 }
@@ -46,6 +58,23 @@ Import-Module $modulePath -Force
 Set-WpcLanguage -Language $Language
 
 if ($Cli) {
+    if ($Analyze) {
+        $analysis = Invoke-WpcAnalysis
+        $analysis.Recommendations | ForEach-Object { Write-Host "[$($_.Severity)] $($_.Title)`n    $($_.Why)`n    $($_.Risk)  $($_.TaskId -join ',')" }
+        Write-Host (Get-WpcString 'ui.home.done' @($analysis.Checked, $analysis.Total))
+        $analysis.Unavailable | ForEach-Object { Write-Host "? $_" }
+        exit 0
+    }
+    if ($History) {
+        Get-WpcHistory | Select-Object Id, Date, Preview, RestorableFiles | Format-Table -AutoSize
+        exit 0
+    }
+    if ($Restore) {
+        $outcome = Restore-WpcQuarantine -Id $Restore
+        Write-Host (Get-WpcString 'history.restored' @($outcome.Restored, $outcome.Kept))
+        exit 0
+    }
+    Clear-WpcExpiredQuarantine
     $catalog = @(Get-WpcTaskCatalog)
     # With -File, "a,b" arrives as a single string.
     $ids = @($Task | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })

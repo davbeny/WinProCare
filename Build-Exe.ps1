@@ -42,7 +42,7 @@ try {
         STA        = $true
         title      = 'WinProCare'
         product    = 'WinProCare'
-        version    = '2.1.0.0'
+        version    = '3.0.0.0'
     }
     if ($RequireAdmin) { $options.requireAdmin = $true }
     Invoke-ps2exe @options

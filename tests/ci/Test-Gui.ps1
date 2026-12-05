@@ -53,21 +53,75 @@ try {
     if ($window.Current.IsOffscreen) { throw 'The window is off screen.' }
 
     $id = [System.Windows.Automation.AutomationElement]::AutomationIdProperty
-    $run = Find-Element $window $id 'RunButton' 20
-    if (-not $run) { throw 'Run button not found.' }
-    $run.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-    $report = Find-Element $window $id 'ReportButton' 20
-    $end = (Get-Date).AddSeconds(240)
-    while (-not $report.Current.IsEnabled -and (Get-Date) -lt $end) { Start-Sleep -Seconds 1 }
-    Save-Screen "gui-$Target-end"
-    foreach ($field in 'StatusText', 'DiskValue', 'MemoryValue', 'UptimeValue', 'CountText') {
-        $element = Find-Element $window $id $field 5
-        if ($element) { Write-Host "${field}: $($element.Current.Name)" }
+    function Get-Text($automationId) { (Find-Element $window $id $automationId 5).Current.Name }
+    function Invoke-Button($automationId) {
+        $button = Find-Element $window $id $automationId 20
+        if (-not $button) { throw "$automationId not found." }
+        $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
     }
-    $log = Find-Element $window $id 'LogBox' 5
-    if ($log) { Write-Host $log.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value }
-    if (-not $report.Current.IsEnabled) { throw 'The preview run did not produce a report.' }
-    Write-Host 'Preview run completed from the interface.'
+    function Select-Tab($automationId) {
+        $tab = Find-Element $window $id $automationId 20
+        if (-not $tab) { throw "$automationId not found." }
+        $tab.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+        Start-Sleep -Seconds 2
+    }
+    # The window stays responsive: wait until the given button is enabled again.
+    function Wait-Idle($automationId, $seconds) {
+        Start-Sleep -Seconds 2
+        $button = Find-Element $window $id $automationId 20
+        $watch = [Diagnostics.Stopwatch]::StartNew()
+        while (-not $button.Current.IsEnabled -and $watch.Elapsed.TotalSeconds -lt $seconds) { Start-Sleep -Seconds 1 }
+        if (-not $button.Current.IsEnabled) { throw "Work still running after $seconds s." }
+        Write-Host ('Done in about {0:N0} s' -f ($watch.Elapsed.TotalSeconds + 2))
+    }
+
+    Write-Host '## Home'
+    Invoke-Button 'AnalyzeButton'
+    Wait-Idle 'AnalyzeButton' 240
+    Start-Sleep -Seconds 1
+    Save-Screen "gui-$Target-home"
+    Write-Host "HomeStatus: $(Get-Text 'HomeStatus')"
+    foreach ($field in 'DiskValue', 'MemoryValue', 'UptimeValue') { Write-Host "${field}: $(Get-Text $field)" }
+    $texts = $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Text)))
+    foreach ($text in $texts) { Write-Host "  | $($text.Current.Name)" }
+    if ((Get-Text 'HomeStatus') -notmatch '\d+ contr') { throw 'The analysis did not finish.' }
+
+    if ($Target -eq 'script') {
+        Write-Host '## Tools'
+        Select-Tab 'NavTasks'
+        Invoke-Button 'RunButton'
+        Wait-Idle 'RunButton' 240
+        Save-Screen "gui-$Target-tools"
+        Write-Host "StatusText: $(Get-Text 'StatusText')"
+        $log = Find-Element $window $id 'LogBox' 5
+        Write-Host $log.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
+        if (-not (Find-Element $window $id 'ReportButton' 5).Current.IsEnabled) { throw 'The preview run did not produce a report.' }
+
+        Write-Host '## History'
+        Select-Tab 'NavHistory'
+        Save-Screen "gui-$Target-history"
+        if (-not (Find-Element $window ([System.Windows.Automation.AutomationElement]::NameProperty) 'Rapport' 10)) { throw 'No history entry.' }
+
+        Write-Host '## Disk'
+        Select-Tab 'NavDisk'
+        Invoke-Button 'ScanButton'
+        Wait-Idle 'ScanButton' 600
+        Start-Sleep -Seconds 2
+        Save-Screen "gui-$Target-disk"
+        Write-Host "StatusText: $(Get-Text 'StatusText')"
+        Write-Host "PathText: $(Get-Text 'PathText')"
+        $folder = Find-Element $window ([System.Windows.Automation.AutomationElement]::NameProperty) 'Windows' 10
+        if (-not $folder) { throw 'The Windows folder is not listed.' }
+        $folder.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+        Start-Sleep -Seconds 2
+        Save-Screen "gui-$Target-disk-windows"
+        Write-Host "PathText: $(Get-Text 'PathText')"
+        if ((Get-Text 'PathText') -notmatch 'Windows') { throw 'Could not enter the folder.' }
+        Invoke-Button 'UpButton'
+        Start-Sleep -Seconds 1
+        if ((Get-Text 'PathText') -match 'Windows') { throw 'Could not go back up.' }
+    }
+    Write-Host 'Interface scenario completed.'
 }
 finally {
     if (-not $window) { Save-Screen "gui-$Target-failure" }

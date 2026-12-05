@@ -1,4 +1,4 @@
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+﻿<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="WinProCare" Width="1180" Height="800" MinWidth="960" MinHeight="640"
         WindowStartupLocation="CenterScreen" Background="#0F1117" Foreground="#F3F4F6"
@@ -60,21 +60,48 @@
             <Setter Property="CornerRadius" Value="12"/>
             <Setter Property="Padding" Value="16,12"/>
         </Style>
+        <Style TargetType="TabControl">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabControl">
+                        <DockPanel>
+                            <TabPanel DockPanel.Dock="Top" IsItemsHost="True" Margin="0,0,0,14"/>
+                            <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent"/>
+                        </DockPanel>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="TabItem">
+            <Setter Property="Foreground" Value="#D1D5DB"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabItem">
+                        <Border x:Name="Body" Background="Transparent" CornerRadius="8" Padding="18,8" Margin="0,0,6,0" BorderThickness="1" BorderBrush="Transparent">
+                            <ContentPresenter ContentSource="Header"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Body" Property="Background" Value="#1F2430"/></Trigger>
+                            <Trigger Property="IsSelected" Value="True"><Setter TargetName="Body" Property="Background" Value="#2563EB"/><Setter Property="Foreground" Value="#FFFFFF"/></Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Body" Property="BorderBrush" Value="#FFFFFF"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
     <Grid Margin="20">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <DockPanel Grid.Row="0" Margin="0,0,0,14">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                 <Button x:Name="AppsButton"/>
                 <Button x:Name="StartupButton"/>
-                <Button x:Name="HistoryButton"/>
                 <Button x:Name="ElevateButton" Background="#92400E"/>
             </StackPanel>
             <StackPanel>
@@ -82,7 +109,15 @@
                 <TextBlock x:Name="SubtitleText" Foreground="#9CA3AF" TextTrimming="CharacterEllipsis"/>
             </StackPanel>
         </DockPanel>
-        <UniformGrid Grid.Row="1" Rows="1" Margin="0,0,0,14">
+        <TabControl x:Name="Tabs" Grid.Row="1" Background="Transparent" BorderThickness="0">
+            <TabItem x:Name="NavHome">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+        <UniformGrid Grid.Row="0" Rows="1" Margin="0,0,0,14">
             <Border Style="{StaticResource Tile}" Margin="0,0,8,0">
                 <StackPanel>
                     <TextBlock x:Name="DiskTitle" Foreground="#9CA3AF"/>
@@ -104,40 +139,103 @@
                 </StackPanel>
             </Border>
         </UniformGrid>
-        <DockPanel Grid.Row="2" Margin="0,0,0,12">
-            <TextBlock x:Name="CountText" DockPanel.Dock="Right" Foreground="#9CA3AF" VerticalAlignment="Center"/>
-            <StackPanel x:Name="ProfilePanel" Orientation="Horizontal">
-                <TextBlock x:Name="ProfileTitle" VerticalAlignment="Center" Foreground="#9CA3AF"/>
-            </StackPanel>
-        </DockPanel>
-        <Grid Grid.Row="3">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="460"/>
-                <ColumnDefinition Width="*"/>
-            </Grid.ColumnDefinitions>
-            <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,0,12,0">
-                <StackPanel x:Name="TaskPanel" Margin="0,0,8,0"/>
-            </ScrollViewer>
-            <Border Grid.Column="1" Style="{StaticResource Tile}">
-                <Grid>
-                    <Image x:Name="HeroImage" Stretch="Uniform"/>
-                    <TextBox x:Name="LogBox" IsReadOnly="True" TextWrapping="Wrap"
-                             VerticalScrollBarVisibility="Auto" Background="Transparent" Foreground="#D1D5DB"
-                             BorderThickness="0" FontFamily="Consolas"/>
+                    <DockPanel Grid.Row="1" Margin="0,0,0,12">
+                        <Button x:Name="AnalyzeButton" DockPanel.Dock="Left" Margin="0,0,16,0" Background="#2563EB" FontSize="17" FontWeight="Bold" Padding="34,14"/>
+                        <TextBlock x:Name="HomeStatus" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="#D1D5DB"/>
+                    </DockPanel>
+                    <Grid Grid.Row="2">
+                        <Image x:Name="HeroImage" Stretch="Uniform"/>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel x:Name="RecoPanel" Margin="0,0,8,0"/>
+                        </ScrollViewer>
+                    </Grid>
                 </Grid>
-            </Border>
-        </Grid>
-        <StackPanel Grid.Row="4" Margin="0,14,0,10">
-            <TextBlock x:Name="StatusText" Margin="0,0,0,6" TextWrapping="Wrap"/>
-            <ProgressBar x:Name="Progress" Height="8" Minimum="0" Maximum="100" Foreground="#3B82F6" Background="#262B38" BorderThickness="0"/>
-        </StackPanel>
-        <DockPanel Grid.Row="5">
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+            </TabItem>
+            <TabItem x:Name="NavDisk">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <DockPanel Grid.Row="0" Margin="0,0,0,8">
+                        <Button x:Name="ScanButton" DockPanel.Dock="Left" Margin="0,0,8,0" Background="#2563EB" FontWeight="Bold"/>
+                        <Button x:Name="UpButton" DockPanel.Dock="Left" Margin="0,0,8,0" IsEnabled="False"/>
+                        <Button x:Name="OpenButton" DockPanel.Dock="Right" IsEnabled="False"/>
+                        <TextBlock x:Name="PathText" VerticalAlignment="Center" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                    </DockPanel>
+                    <TextBlock x:Name="DiskInfo" Grid.Row="1" Foreground="#9CA3AF" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                    <Grid Grid.Row="2">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="420"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,0,12,0">
+                            <StackPanel x:Name="ItemList" Margin="0,0,8,0"/>
+                        </ScrollViewer>
+                        <Border Grid.Column="1" Style="{StaticResource Tile}" Padding="8">
+                            <Canvas x:Name="MapCanvas" ClipToBounds="True"/>
+                        </Border>
+                    </Grid>
+                </Grid>
+            </TabItem>
+            <TabItem x:Name="NavHistory">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Button x:Name="ReportsButton"/>
+                            <Button x:Name="SystemRestoreButton"/>
+                        </StackPanel>
+                        <TextBlock x:Name="HistoryNote" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="#9CA3AF"/>
+                    </DockPanel>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel x:Name="HistoryPanel" Margin="0,0,8,0"/>
+                    </ScrollViewer>
+                </DockPanel>
+            </TabItem>
+            <TabItem x:Name="NavTasks">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <DockPanel Grid.Row="0" Margin="0,0,0,12">
+                        <TextBlock x:Name="CountText" DockPanel.Dock="Right" Foreground="#9CA3AF" VerticalAlignment="Center"/>
+                        <StackPanel x:Name="ProfilePanel" Orientation="Horizontal">
+                            <TextBlock x:Name="ProfileTitle" VerticalAlignment="Center" Foreground="#9CA3AF"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <Grid Grid.Row="1">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="460"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,0,12,0">
+                            <StackPanel x:Name="TaskPanel" Margin="0,0,8,0"/>
+                        </ScrollViewer>
+                        <Border Grid.Column="1" Style="{StaticResource Tile}">
+                            <TextBox x:Name="LogBox" IsReadOnly="True" TextWrapping="Wrap"
+                                     VerticalScrollBarVisibility="Auto" Background="Transparent" Foreground="#D1D5DB"
+                                     BorderThickness="0" FontFamily="Consolas"/>
+                        </Border>
+                    </Grid>
+                    <DockPanel Grid.Row="2" Margin="0,12,0,0">
+                        <Button x:Name="RunButton" DockPanel.Dock="Right" Background="#2563EB" FontWeight="Bold" Padding="34,10"/>
+                        <CheckBox x:Name="PreviewCheck" IsChecked="True" VerticalAlignment="Center" Foreground="#F3F4F6"/>
+                    </DockPanel>
+                </Grid>
+            </TabItem>
+        </TabControl>
+        <DockPanel Grid.Row="2" Margin="0,14,0,0">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Bottom">
                 <Button x:Name="ReportButton" IsEnabled="False"/>
                 <Button x:Name="CancelButton" IsEnabled="False"/>
-                <Button x:Name="RunButton" Background="#2563EB" FontWeight="Bold" Padding="34,10"/>
             </StackPanel>
-            <CheckBox x:Name="PreviewCheck" IsChecked="True" VerticalAlignment="Center" Foreground="#F3F4F6"/>
+            <StackPanel VerticalAlignment="Bottom">
+                <TextBlock x:Name="StatusText" Margin="0,0,0,6" TextWrapping="Wrap"/>
+                <ProgressBar x:Name="Progress" Height="8" Minimum="0" Maximum="100" Foreground="#3B82F6" Background="#262B38" BorderThickness="0"/>
+            </StackPanel>
         </DockPanel>
     </Grid>
 </Window>

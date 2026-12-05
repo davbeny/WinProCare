@@ -1,4 +1,4 @@
-# WinProCare 2.1
+﻿# WinProCare 3.0
 
 Maintenance Windows prudente et transparente, en PowerShell (français / anglais).
 
@@ -10,11 +10,19 @@ Maintenance Windows prudente et transparente, en PowerShell (français / anglais
 2. Avant d'extraire l'archive : clic droit > Propriétés > **Débloquer**.
 3. Double-cliquez sur `Start-WinProCare.cmd`.
 
-La **simulation** est cochée par défaut. Décochez-la pour appliquer les changements (une confirmation est demandée).
+**Accueil** : « Analyser mon PC » ne modifie rien et propose au plus cinq actions, avec gain et risque. Les contrôles impossibles sont listés comme non vérifiés.
+
+**Disque** : exploration visuelle des dossiers, en lecture seule.
+
+**Historique** : les fichiers temporaires nettoyés **sans droits administrateur** sont mis de côté et restaurables 7 jours. Ils occupent encore la place jusqu'à « Libérer l'espace maintenant » ou la purge au premier démarrage après ce délai. Avec les droits administrateur, et pour les autres actions, rien n'est annulable depuis WinProCare. La restauration est refusée en mode administrateur, pour éviter qu'un autre programme détourne les fichiers mis de côté.
+
+Dans **Outils avancés**, la **simulation** est cochée par défaut. Décochez-la pour appliquer les changements (une confirmation est demandée).
 
 En ligne de commande :
 
     .\WinProCare.ps1 -Cli                                  # liste des tâches
+    .\WinProCare.ps1 -Cli -Analyze                         # recommandations
+    .\WinProCare.ps1 -Cli -History                         # opérations passées
     .\WinProCare.ps1 -Cli -Task CleanTemp,BrowserCache     # simulation
     .\WinProCare.ps1 -Cli -Task CleanTemp -Apply           # exécution
 
@@ -43,7 +51,7 @@ N'ajoutez **aucune exclusion** dans votre antivirus. WinProCare n'en a pas besoi
 - Annuler prend effet entre deux étapes ; DISM, SFC, une analyse ou une installation en cours se terminent d'abord.
 - Si l'élévation utilise un autre compte, le nettoyage utilisateur vise le profil de ce compte.
 - Le nettoyage de `Windows\Temp` ignore les liens, mais ne protège pas contre un programme local hostile qui modifierait l'arborescence pendant l'opération.
-- L'analyse du disque système peut prendre plusieurs minutes et beaucoup de mémoire.
+- L'analyse du disque système peut prendre plusieurs minutes et beaucoup de mémoire. Les tailles sont logiques : les liens physiques de Windows sont comptés plusieurs fois.
 - Si le point de restauration est coché et échoue (par exemple sans droits administrateur), les tâches modifiantes sont ignorées.
 - Les scripts ne sont pas signés.
 

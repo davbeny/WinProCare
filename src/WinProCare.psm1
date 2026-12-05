@@ -4,6 +4,7 @@ $ErrorActionPreference = 'Stop'
 $script:Strings = @{}
 $script:Queue = $null
 $script:Cancel = $null
+$script:Quarantine = $null
 
 function Set-WpcLanguage {
     param([ValidateSet('fr', 'en')][string]$Language = 'en')
@@ -102,20 +103,34 @@ function Remove-WpcOldFiles {
     param(
         [Parameter(Mandatory)][string]$Root,
         [datetime]$OlderThan = (Get-Date).AddHours(-24),
-        [switch]$Preview
+        [switch]$Preview,
+        [string]$Quarantine # when set, files are moved there instead of being deleted
     )
     $count = 0; $bytes = [long]0; $locked = 0
     $tree = Get-WpcTree -Root $Root
+    $manifest = $null
+    if ($Quarantine -and -not $Preview) {
+        [void][IO.Directory]::CreateDirectory((Join-Path $Quarantine 'files'))
+        $manifest = New-Object IO.StreamWriter((Join-Path $Quarantine 'manifest.jsonl'), $true)
+        $manifest.AutoFlush = $true
+    }
     foreach ($file in $tree.Files) {
         if (Test-WpcCancel) { break }
         if ($file.LastWriteTime -ge $OlderThan -or $file.CreationTime -ge $OlderThan) { continue }
         try {
             $length = $file.Length
-            if (-not $Preview) { [IO.File]::Delete($file.FullName) }
+            if ($manifest) {
+                # Written before the move, so that an interrupted run can still be restored.
+                $name = [guid]::NewGuid().ToString('N')
+                $manifest.WriteLine((@{ f = $name; p = $file.FullName } | ConvertTo-Json -Compress))
+                [IO.File]::Move($file.FullName, (Join-Path $Quarantine "files\$name"))
+            }
+            elseif (-not $Preview) { [IO.File]::Delete($file.FullName) }
             $count++; $bytes += $length
         }
         catch { $locked++ }
     }
+    if ($manifest) { $manifest.Dispose() }
     if (-not $Preview) {
         # Deepest first; Directory.Delete without recursion only removes empty folders.
         foreach ($directory in ($tree.Directories | Sort-Object { $_.FullName.Length } -Descending)) {
@@ -170,12 +185,16 @@ function Invoke-WpcRun {
         [switch]$Preview,
         $Queue,
         $Cancel,
-        [string]$ReportDirectory = (Join-Path $env:LOCALAPPDATA 'WinProCare\Reports')
+        [string]$ReportDirectory = (Join-Path $env:LOCALAPPDATA 'WinProCare\Reports'),
+        [string]$DataDirectory = (Join-Path $env:LOCALAPPDATA 'WinProCare')
     )
     $script:Queue = $Queue
     $script:Cancel = $Cancel
     $selected = @(Get-WpcTaskCatalog | Where-Object { $TaskId -contains $_.Id })
     $isAdmin = Test-WpcAdmin
+    $runId = '{0:yyyyMMdd_HHmmss_fff}' -f (Get-Date)
+    # Reversible cleanup only without administrator rights (see Restore-WpcQuarantine).
+    $script:Quarantine = if ($isAdmin -or $Preview) { $null } else { Join-Path $DataDirectory "Quarantine\$runId" }
     $results = New-Object System.Collections.ArrayList
     $blockChanges = $false
     $index = 0
@@ -219,7 +238,9 @@ function Invoke-WpcRun {
     }
 
     $report = Export-WpcReport -Result $results.ToArray() -Directory $ReportDirectory -Preview:$Preview
-    [pscustomobject]@{ Results = $results.ToArray(); ReportPath = $report }
+    Save-WpcHistory -DataDirectory $DataDirectory -Id $runId -Result $results.ToArray() -ReportPath $report -Preview:$Preview
+    $script:Quarantine = $null
+    [pscustomobject]@{ Id = $runId; Results = $results.ToArray(); ReportPath = $report }
 }
 
 function Export-WpcReport {
@@ -246,7 +267,7 @@ function Export-WpcReport {
     return $path
 }
 
-foreach ($file in Get-ChildItem -Path (Join-Path $PSScriptRoot 'Tasks') -Filter '*.ps1') {
+foreach ($file in Get-ChildItem -Path (Join-Path $PSScriptRoot 'Core'), (Join-Path $PSScriptRoot 'Tasks') -Filter '*.ps1') {
     . $file.FullName
 }
 
@@ -254,4 +275,6 @@ Set-WpcLanguage -Language 'en'
 
 Export-ModuleMember -Function Set-WpcLanguage, Get-WpcString, Format-WpcSize, New-WpcResult, Get-WpcTree,
     Test-WpcSafeTempRoot, Remove-WpcOldFiles, Test-WpcAdmin, Get-WpcTaskCatalog, Invoke-WpcRun,
-    Export-WpcReport, Get-WpcProfile, Measure-WpcProcessDelta, Test-WpcSecurityCategory
+    Export-WpcReport, Get-WpcProfile, Measure-WpcProcessDelta, Test-WpcSecurityCategory,
+    Invoke-WpcAnalysis, ConvertTo-WpcRecommendation, Get-WpcTreemap, Invoke-WpcDiskScan,
+    Get-WpcHistory, Restore-WpcQuarantine, Remove-WpcQuarantine, Clear-WpcExpiredQuarantine
