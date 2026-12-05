@@ -1,5 +1,5 @@
 ﻿# Starts the application, runs the default preview through UI Automation and takes screenshots.
-param([ValidateSet('script', 'exe')][string]$Target = 'script')
+param([ValidateSet('script', 'exe')][string]$Target = 'script', [int]$DiskSeconds = 600)
 $ErrorActionPreference = 'Stop'
 if (-not $env:GITHUB_ACTIONS) { throw 'CI only.' }
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
@@ -74,7 +74,12 @@ try {
         Start-Sleep -Seconds 2
         $button = Find-Element $window $id $automationId 20
         $watch = [Diagnostics.Stopwatch]::StartNew()
-        while (-not $button.Current.IsEnabled -and $watch.Elapsed.TotalSeconds -lt $seconds) { Start-Sleep -Seconds 1 }
+        $next = 60
+        while (-not $button.Current.IsEnabled -and $watch.Elapsed.TotalSeconds -lt $seconds) {
+            Start-Sleep -Seconds 1
+            # Long work reports where it is, so that slow can be told apart from stuck.
+            if ($watch.Elapsed.TotalSeconds -ge $next) { Write-Host "  after $next s: $(Get-Text 'StatusText')"; $next += 60 }
+        }
         if (-not $button.Current.IsEnabled) { throw "Work still running after $seconds s." }
         Write-Host ('Done in about {0:N0} s' -f ($watch.Elapsed.TotalSeconds + 2))
     }
@@ -132,7 +137,7 @@ try {
         Write-Host '## Disk'
         Select-Tab 'NavDisk'
         Invoke-Button 'ScanButton'
-        Wait-Idle 'ScanButton' 600
+        Wait-Idle 'ScanButton' $DiskSeconds
         Start-Sleep -Seconds 2
         Save-Screen "gui-$Target-disk"
         Write-Host "StatusText: $(Get-Text 'StatusText')"

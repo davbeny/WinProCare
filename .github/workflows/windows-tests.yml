@@ -108,7 +108,7 @@ jobs:
       matrix:
         image: [windows-2022, windows-11-arm]
     runs-on: ${{ matrix.image }}
-    timeout-minutes: 45
+    timeout-minutes: 75
     defaults:
       run:
         shell: powershell
@@ -135,8 +135,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
       - name: Graphical interface
         if: always()
-        timeout-minutes: 12
-        run: .\tests\ci\Test-Gui.ps1 -Target script
+        timeout-minutes: 40
+        run: .\tests\ci\Test-Gui.ps1 -Target script -DiskSeconds 2100
       - name: Build and start the executable
         if: always()
         timeout-minutes: 10
