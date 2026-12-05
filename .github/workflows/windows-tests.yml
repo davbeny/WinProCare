@@ -78,3 +78,77 @@ jobs:
         with:
           name: results
           path: ci-output
+
+  actions:
+    # The buttons that change something, with their real confirmation boxes.
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v4
+      - name: Confirmations, uninstall, startup switch and duplicates (administrator)
+        timeout-minutes: 18
+        run: .\tests\ci\Test-GuiActions.ps1 -Phase Elevated
+      - name: Restore and free space (without administrator rights)
+        if: always()
+        timeout-minutes: 18
+        run: .\tests\ci\Test-GuiActions.ps1 -Phase Standard
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: actions
+          path: ci-output
+
+  versions:
+    # Other generations of Windows: a Windows 10 era system and Windows 11 on ARM.
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [windows-2022, windows-11-arm]
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install tools
+        run: |
+          [Environment]::OSVersion.VersionString; $env:PROCESSOR_ARCHITECTURE
+          Install-PackageProvider -Name NuGet -MinimumVersion 2.8.5.201 -Force | Out-Null
+          Install-Module Pester -MinimumVersion 5.5 -Force -SkipPublisherCheck -Scope CurrentUser
+          Install-Module ps2exe -Force -Scope CurrentUser
+      - name: Unit tests
+        run: |
+          Import-Module Pester -MinimumVersion 5.5
+          $r = Invoke-Pester .\tests -Output Detailed -PassThru
+          if ($r.FailedCount -gt 0 -or $r.FailedContainersCount -gt 0) { exit 1 }
+      - name: Analysis on this system
+        if: always()
+        timeout-minutes: 10
+        run: |
+          .\WinProCare.ps1 -Cli -Analyze -Language fr
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Graphical interface
+        if: always()
+        timeout-minutes: 12
+        run: .\tests\ci\Test-Gui.ps1 -Target script
+      - name: Build and start the executable
+        if: always()
+        timeout-minutes: 10
+        run: |
+          .\Build-Exe.ps1
+          .\tests\ci\Test-Gui.ps1 -Target exe
+      - name: Preview of every task
+        if: always()
+        timeout-minutes: 10
+        run: .\tests\ci\Test-Tasks.ps1 -Part Preview
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: results-${{ matrix.image }}
+          path: ci-output
