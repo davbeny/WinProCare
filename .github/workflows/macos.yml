@@ -88,3 +88,4 @@ jobs:
           path: ci-output
       - name: Tests and native tasks on Apple Silicon
         run: swift test
+# Heavy jobs are skipped on ordinary pushes.
