@@ -1,0 +1,32 @@
+name: Package Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [winprocare-3.0]
+    paths:
+      - 'Build-Exe.ps1'
+      - '.github/workflows/package-windows.yml'
+
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the executable and the zip
+        shell: pwsh
+        run: |
+          Install-Module ps2exe -Force -Scope CurrentUser
+          .\Build-Exe.ps1
+          $stage = 'WinProCare'
+          New-Item -ItemType Directory $stage | Out-Null
+          foreach ($item in 'WinProCare.exe','WinProCare.ps1','Start-WinProCare.cmd','README.md','src','assets') {
+            Copy-Item $item (Join-Path $stage $item) -Recurse
+          }
+          Compress-Archive -Path $stage -DestinationPath WinProCare-3.0-windows.zip
+          Get-FileHash WinProCare-3.0-windows.zip -Algorithm SHA256 | Format-List
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WinProCare-windows-zip
+          path: WinProCare-3.0-windows.zip
