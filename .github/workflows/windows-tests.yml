@@ -161,3 +161,4 @@ jobs:
         with:
           name: results-${{ matrix.image }}
           path: ci-output
+# Heavy jobs are skipped on ordinary pushes.
