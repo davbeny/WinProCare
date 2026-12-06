@@ -2,7 +2,11 @@ name: macOS tests
 on:
   push:
     branches: [maccare-2.0]
+    paths-ignore: ['**.md', '.gitignore']
   workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -50,6 +54,8 @@ jobs:
 
   apple-silicon:
     needs: test
+    # macOS minutes cost the most: only on manual runs or when the commit message contains [full].
+    if: github.event_name != 'push' || contains(github.event.head_commit.message, '[full]')
     # Arm runners are sometimes short of capacity: try several images, independently.
     strategy:
       fail-fast: false
