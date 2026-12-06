@@ -2,7 +2,11 @@ name: Linux tests
 on:
   push:
     branches: [linuxcare-2.0]
+    paths-ignore: ['**.md', '.gitignore']
   workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -10,7 +14,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: ["ubuntu:22.04", "ubuntu:24.04", "ubuntu:26.04", "debian:12", "debian:13"]
+        # One image on a normal push; all five on manual runs or when the commit message contains [full].
+        image: ${{ fromJSON((github.event_name != 'push' || contains(github.event.head_commit.message, '[full]')) && '["ubuntu:22.04","ubuntu:24.04","ubuntu:26.04","debian:12","debian:13"]' || '["ubuntu:24.04"]') }}
     runs-on: ubuntu-latest
     container: ${{ matrix.image }}
     timeout-minutes: 30
@@ -45,6 +50,7 @@ jobs:
 
   real-system:
     # A full virtual machine: systemd, journal, snap, flatpak and real administrator requests.
+    if: github.event_name != 'push' || contains(github.event.head_commit.message, '[full]')
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
