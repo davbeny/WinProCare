@@ -8,6 +8,10 @@ on:
       - 'Build-Exe.ps1'
       - '.github/workflows/package-windows.yml'
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   package:
     runs-on: windows-latest
